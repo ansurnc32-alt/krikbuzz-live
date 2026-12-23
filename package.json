@@ -1,0 +1,12 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run dev:client",
+    "dev:client": "node client/node_modules/vite/bin/vite.js client",
+    "dev:server": "node --env-file-if-exists=.env server/src/index.js",
+    "start:server": "node --env-file-if-exists=.env server/src/index.js"
+  }
+}
