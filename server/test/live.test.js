@@ -4,6 +4,13 @@ import { EventEmitter } from 'node:events';
 import { scoreDelivery } from '../src/services/scorecard.js';
 import { publishBall, subscribe } from '../src/services/liveFeed.js';
 import { requireRole } from '../src/middleware/auth.js';
+import { buckets, bucketFor, pointsFor, validatePrediction, isOverLocked } from '../src/services/predictions.js';
+import Prediction from '../src/models/Prediction.js';
+import { acceptChat, withinChatLimit } from '../src/services/chat.js';
+import { generateCommentary } from '../src/services/commentary.js';
+import { answerFromMatchData } from '../src/services/askMatch.js';
+import { signToken, verifyToken } from '../src/middleware/auth.js';
+import { classifyStartupError, validateMongoUri } from '../src/config/startupDiagnostics.js';
 
 test('scores legal runs and legal balls while wides do not advance the innings', () => {
   const initial = { score: 10, wickets: 1, legalBalls: 5 };
@@ -47,4 +54,76 @@ test('Admin role middleware rejects fans and permits admins', () => {
   let passed = false;
   middleware({ auth: { role: 'Admin' } }, response(), () => { passed = true; });
   assert.equal(passed, true);
+});
+
+test('prediction validation, bucket scoring and one-prediction database constraint', () => {
+  assert.equal(validatePrediction({ innings: 1, over: 5, bucket: '6-10' }), true);
+  assert.equal(validatePrediction({ innings: 1, over: -1, bucket: '6-10' }), false);
+  assert.equal(validatePrediction({ innings: 1, over: 5, bucket: '6' }), false);
+  assert.deepEqual([bucketFor(5), bucketFor(6), bucketFor(11)], ['0-5', '6-10', '11+']);
+  assert.deepEqual([pointsFor('6-10', '6-10'), pointsFor('0-5', '6-10'), pointsFor('0-5', '11+')], [10, 3, 0]);
+  assert.ok(Prediction.schema.indexes().some(([keys, options]) => options.unique && keys.match === 1 && keys.user === 1 && keys.innings === 1 && keys.over === 1));
+});
+
+test('prediction locks when the indexed over starts', () => {
+  const match = { currentInnings: 1, legalBalls: 0, status: 'scheduled' };
+  assert.equal(isOverLocked(match, 1, 0), false);
+  assert.equal(isOverLocked({ ...match, legalBalls: 1, status: 'live' }, 1, 0), true);
+  assert.equal(isOverLocked({ ...match, legalBalls: 30, status: 'live' }, 1, 5), false);
+  assert.equal(isOverLocked({ ...match, legalBalls: 31, status: 'live' }, 1, 5), true);
+  assert.equal(isOverLocked(match, 2, 0), true);
+});
+
+test('chat sliding-window limiter accepts five and rejects the sixth message', () => {
+  const now = 100000;
+  assert.equal(withinChatLimit([now - 9000, now - 8000, now - 7000, now - 6000], now), true);
+  assert.equal(withinChatLimit([now - 9000, now - 8000, now - 7000, now - 6000, now - 5000], now), false);
+  assert.equal(withinChatLimit([now - 11000, now - 10001, now - 9000, now - 8000, now - 7000], now), true);
+});
+
+test('chat moderation blocks with 422, fails closed with 503, and persists/broadcasts accepted text', async () => {
+  const base = { matchId: 'demo', user: { userId: 'user1', name: 'Fan' }, text: 'hello' };
+  await assert.rejects(acceptChat({ ...base, reserveSlot: async () => true, moderator: async () => false }), (error) => error.status === 422);
+  await assert.rejects(acceptChat({ ...base, reserveSlot: async () => true, moderator: async () => { throw new Error('offline'); } }), (error) => error.status === 503);
+  let saved; let event;
+  const message = await acceptChat({ ...base, reserveSlot: async () => true, moderator: async () => true, persist: async (data) => (saved = { ...data, _id: 'msg1' }), broadcast: (_id, item) => { event = item; } });
+  assert.equal(saved.name, 'Fan'); assert.equal(message._id, 'msg1'); assert.equal(event.type, 'chat');
+  await assert.rejects(acceptChat({ ...base, reserveSlot: async () => false }), (error) => error.status === 429);
+});
+
+test('commentary provider failure is contained and cannot block its caller', async () => {
+  let persisted = false; let broadcasted = false;
+  await assert.doesNotReject(generateCommentary({ _id: 'b1', match: 'demo', seq: 1 }, async () => { throw new Error('provider unavailable'); }, async () => { persisted = true; }, () => { broadcasted = true; }));
+  assert.equal(persisted, false); assert.equal(broadcasted, false);
+});
+
+test('Ask the Match answers only from supplied stored data and marks unsupported questions unavailable', () => {
+  const match = { score: 42, wickets: 2, legalBalls: 36, runRate: 7 };
+  const balls = [{ batter: 'Ari', bowler: 'Bo', runs: 4, wicket: false }, { batter: 'Ari', bowler: 'Bo', runs: 1, wicket: true }];
+  assert.match(answerFromMatchData('Who is the top scorer?', match, balls), /Ari.*5/);
+  assert.match(answerFromMatchData('What is current score?', match, balls), /42\/2/);
+  assert.match(answerFromMatchData('What is the weather?', match, balls), /unavailable/);
+});
+
+test('Fan/Admin authorization and signed identity validation', () => {
+  const oldSecret = process.env.JWT_SECRET; process.env.JWT_SECRET = 'test-only-secret';
+  const token = signToken({ id: 'u1', role: 'Fan' });
+  assert.deepEqual(verifyToken(token), { userId: 'u1', role: 'Fan' });
+  const parts = token.split('.'); parts[2] = `${parts[2][0] === 'A' ? 'B' : 'A'}${parts[2].slice(1)}`;
+  assert.throws(() => verifyToken(parts.join('.')));
+  if (oldSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = oldSecret;
+  for (const role of ['Fan', 'Admin']) {
+    let accepted = false;
+    requireRole(role)({ auth: { role } }, { status() { throw Error('unexpected denial'); }, json() {} }, () => { accepted = true; });
+    assert.equal(accepted, true);
+  }
+});
+
+test('startup diagnostics classify safe MongoDB configuration and network errors', () => {
+  assert.equal(classifyStartupError(new Error('missing'), 'config'), 'configuration');
+  assert.equal(classifyStartupError({ name: 'MongoServerSelectionError', reason: { servers: new Map([['host', { error: { name: 'MongoNetworkError', code: 'ETIMEDOUT' } }]]) } }), 'network timeout');
+  assert.equal(classifyStartupError({ name: 'MongoServerError', code: 18 }), 'authentication');
+  assert.equal(classifyStartupError({ name: 'MongoNetworkError', cause: { code: 'ENOTFOUND' } }), 'DNS');
+  assert.doesNotThrow(() => validateMongoUri('mongodb+srv://user:password@example.mongodb.net/db'));
+  assert.throws(() => validateMongoUri('not-a-mongodb-uri'));
 });

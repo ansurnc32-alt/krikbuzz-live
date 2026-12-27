@@ -6,10 +6,12 @@ import { verifyToken } from './middleware/auth.js';
 
 export function attachWebSocket(server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  const allowedOrigins = (process.env.CORS_ORIGIN || '').split(',').map((origin) => origin.trim()).filter(Boolean);
   server.on('upgrade', async (request, socket, head) => {
     let url;
     try { url = new URL(request.url, 'http://localhost'); } catch { socket.destroy(); return; }
     if (url.pathname !== '/ws') { socket.destroy(); return; }
+    if (request.headers.origin && allowedOrigins.length && !allowedOrigins.includes(request.headers.origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     const matchId = url.searchParams.get('matchId');
     const sinceRaw = url.searchParams.get('since') ?? '0';
     const since = Number(sinceRaw);

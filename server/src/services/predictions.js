@@ -7,6 +7,15 @@ export function pointsFor(predicted, actual) {
   const distance = Math.abs(buckets.indexOf(predicted) - buckets.indexOf(actual));
   return distance === 0 ? 10 : distance === 1 ? 3 : 0;
 }
+export function validatePrediction({ innings, over, bucket }) {
+  return Number.isInteger(innings) && innings >= 1 && Number.isInteger(over) && over >= 0 && buckets.includes(bucket);
+}
+export function isOverLocked(match, innings, over) {
+  const legalBalls = match.legalBalls ?? 0;
+  const currentOver = Math.floor(legalBalls / 6);
+  const alreadyStarted = over < currentOver || (over === currentOver && legalBalls % 6 > 0);
+  return innings !== (match.currentInnings ?? 1) || alreadyStarted || !['scheduled', 'live'].includes(match.status);
+}
 
 export async function settleCompletedOver(matchId, innings, over) {
   const deliveries = await Ball.find({ match: matchId, innings, over }).lean();
