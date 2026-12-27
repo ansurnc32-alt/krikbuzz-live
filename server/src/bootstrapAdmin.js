@@ -4,7 +4,7 @@ import User from './models/User.js';
 
 const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
-if (!email || !password || password.length < 12) throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) are required');
+if (!email || !password || password.length < 8) throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD (at least 8 characters) are required');
 if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not configured');
 
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, family: 4 });

@@ -1,45 +1,68 @@
-# Krikbuzz Live architecture
+# Architecture
 
-## Component map
+## System overview
 
 ```mermaid
 flowchart LR
-  Browser[React + Vite] -->|HTTP /api| Express[Express API]
-  Browser <-->|WebSocket /ws| WS[ws server]
-  Express --> Auth[JWT + role middleware]
-  Express --> Services[Match / prediction / chat services]
-  Services --> Mongo[(MongoDB via Mongoose)]
-  Delivery[Delivery engine] --> Mongo
-  Delivery -->|saved ball, then publish| WS
-  Services --> Gemini[Gemini REST API]
-  Gemini -->|moderation decision / commentary| Services
+  Browser[React + Vite] -->|HTTP /api| API[Express API]
+  Browser <-->|/ws matchId + since| WS[Native ws server]
+  API --> Auth[JWT authentication and role checks]
+  API --> MatchServices[Match, prediction, chat and question services]
+  MatchServices --> Mongo[(MongoDB via Mongoose)]
+  Simulator[In-process demo simulator] --> Delivery[Serialized delivery engine]
+  Delivery --> Mongo
+  Delivery -->|persisted ball event| WS
+  Chat[Chat service] --> Gemini[Gemini REST API]
+  Commentary[Async commentary worker] --> Gemini
+  MatchServices -->|stored facts only| Browser
 ```
 
-Vite development proxy forwards `/api` and `/ws` to the Express listener on port 3000. Server startup connects Mongoose before accepting HTTP or WebSocket traffic.
+The backend connects to MongoDB before opening its HTTP/WebSocket listener. Vite proxies `/api` and `/ws` to port 3000 in development; `API_PROXY_TARGET` can point to another local port. Production split-origin deployments need exact `CORS_ORIGIN` values and public `VITE_API_BASE_URL`/`VITE_WS_URL` build variables. These frontend variables must never contain secrets.
 
-For separate production origins, frontend build variables set API and WebSocket URLs; backend `CORS_ORIGIN` is an explicit comma-separated allowlist used for HTTP preflight and WebSocket origin checks. Same-origin reverse proxy hosting avoids CORS configuration. Keep one persistent backend process: simulator timers and live fan-out are local process state, not distributed coordination.
+## Backend data model
 
-## Data model
+- **User**: normalized unique email, bcryptjs password hash excluded from normal query/JSON output, role `Fan` or `Admin`, timestamps.
+- **Match**: string ID (including `demo`), two team identities, innings array, current innings, status, current score/wickets/legal balls/run rate, and `lastBallSeq`.
+- **Ball**: match ID, innings, zero-based over index, delivery number, per-match increasing integer `seq`, batter/bowler, batter runs, extras/type, wicket metadata, legal-ball flag, timestamp, optional commentary. Unique compound index on `{ match, seq }`; secondary innings/over/delivery index.
+- **Prediction**: match/user/innings/over/bucket/points/scored. Unique index `{ match, user, innings, over }` enforces one prediction per user per over.
+- **ChatMessage**: accepted text plus user ID and server-resolved display name.
+- **ChatRate**: per-user message timestamps, updated atomically in MongoDB for the rolling ten-second limit; old documents expire by TTL.
 
-- `User`: normalized unique email, bcryptjs password hash (selected out by default), Fan/Admin role, timestamps.
-- `Match`: string ID (including `demo`), teams, innings, current innings, status, scoreboard totals, `lastBallSeq` allocator.
-- `Ball`: immutable delivery record with match, innings/over/ball, unique per-match `seq`, players, batter runs, extras/type, wicket details, legality, optional AI commentary, timestamp. Compound match/sequence and innings position indexes support replay and scorecard reads.
-- `Prediction`: user/match/innings/over/bucket/points/scored, with a unique compound index preventing a second prediction for the same user and over.
-- `ChatMessage`: accepted text and server-derived user identity/name.
-- `ChatRate`: per-user timestamps used by an atomic MongoDB update pipeline for a rolling ten-second quota.
+## HTTP, authentication and roles
 
-## Delivery and reconnect
+Signup accepts name/email/password only and always creates `Fan`. Login returns a one-hour HS256 JWT and a password-free public user object. `authenticate` validates signature and expiry; `requireRole` protects Admin simulator routes and Fan prediction/chat routes. Admin provisioning is an operator-run one-time script using `ADMIN_EMAIL` and `ADMIN_PASSWORD`; no public role promotion endpoint exists.
 
-The delivery service serializes writes per match inside the server process. It reserves `lastBallSeq` with an atomic `$inc`, writes the Ball, updates scoreboard totals, then publishes the ball. Live messages are never held for commentary. The client reconnects with `since` equal to its last seen sequence. WebSocket registration buffers new events while the database replay query runs; replay is sent in ascending sequence order, duplicates are suppressed, then buffered live events are flushed. This protects ordering within one server process. The in-memory delivery queue and broadcaster are not a distributed lock/pub-sub system; multiple server replicas need a shared ordering/broadcast design before horizontal scaling.
+Public routes list matches, retrieve ball history, read leaderboard, and ask factual match questions. Ask the Match computes supported answers directly from stored Match/Ball data; unsupported questions return unavailable rather than invented facts.
 
-Overs and `over` indexes are zero-based in stored data. Wides and no-balls use `legal: false`; they add runs/extras but do not advance legal-ball totals. Prediction buckets sum batter runs plus extras. Scoring updates each prediction with a filter requiring `scored: false`.
+## Delivery, scoreboard and replay
 
-## Security and AI
+The delivery service serializes processing per match in the Node process. It loads match state, computes score/legality, atomically increments `lastBallSeq`, inserts the Ball, updates Match totals, then publishes the ball. Wides/no-balls add their runs/extras but do not increment legal balls or overs. Run rate is total runs divided by legal overs. An over is scored for predictions after six legal balls; actual over runs include extras. Prediction updates require `scored: false` to prevent repeat settlement.
 
-Passwords are bcrypt hashes. JWTs use HS256 with `JWT_SECRET` and one-hour expiry; authenticated routes apply server-side role checks. Public signup cannot choose Admin. Admin provisioning is an operator-controlled database task, not an API.
+Clients connect to `/ws?matchId=<id>&since=<seq>`. The server registers a replaying subscriber before querying stored balls above `since`. New events queue during replay; history is sent in sequence order, queued ball duplicates are suppressed, then pending live events flush. The client reconnects with its last seen sequence. This preserves replay-before-live ordering within one server process. Delivery serialization, simulator timers and fan-out are in-memory; multiple replicas need distributed ordering and pub/sub before horizontal scaling.
 
-Gemini calls happen only server-side, with an abort timeout and bounded output. Chat moderation is fail-closed: provider failure returns an error and does not store the message. Commentary starts after delivery persistence/broadcast and is isolated from delivery failures. Ask the Match currently computes supported facts directly from stored match/ball data; unsupported questions return an unavailable response. This avoids letting prompt text influence facts.
+## Simulator
 
-## Trade-offs and limitations
+Only an authenticated Admin can call `POST /api/matches/:id/simulate` or `POST /api/matches/:id/simulate/stop`. The default demo ID is `demo`; start finds or creates it and schedules a delivery every three seconds. Each delivery uses the same persistence/scoring/broadcast pipeline as other deliveries. One timer loop per match is enforced within a server process. A persistent, non-sleeping service with one active instance is required for predictable operation.
 
-MongoDB is required at startup; health cannot be observed from the API when connection fails. Prediction uniqueness is database-enforced; in-memory service state is not relied on for it. Chat quota uses a MongoDB atomic pipeline and requires a MongoDB version supporting update pipelines. No MongoDB or Gemini integration test can be considered passed without live configured services. No deployment target or production deployment was supplied/verified.
+## AI integration
+
+Gemini is called server-side via the Generative Language REST endpoint using `GEMINI_API_KEY` and `GEMINI_MODEL` (configured default `gemini-3.5-flash-lite`) with timeouts.
+
+- Chat moderation receives untrusted message text and must return `ALLOW` or `BLOCK`. A block returns 422; provider/invalid response failure returns 503 and is fail-closed. Only allowed messages persist and broadcast.
+- Commentary starts asynchronously after the saved delivery has been broadcast. It receives only delivery fields, saves the generated one-line commentary, and broadcasts a commentary event. Provider failure is caught and cannot roll back or delay the score event.
+- Ask the Match currently does not use Gemini; it queries stored data and computes supported facts. This is a deliberate grounding trade-off.
+
+The current environment has not verified a real Gemini call. A configured model string is not evidence that the key, account access or model endpoint works.
+
+## Trade-offs and status
+
+- MongoDB is a startup dependency; health is not served if connection fails.
+- Unique prediction enforcement depends on MongoDB indexes; service tests do not prove duplicate inserts against Atlas.
+- Chat rate limiting requires MongoDB atomic update-pipeline support.
+- In-process simulator and WebSocket fan-out favor a simple single-instance deployment over multi-replica scaling.
+- Redis pub/sub (G1), AI innings summaries (G2), dedicated wicket notifications, and voice Ask the Match are not implemented. A web manifest exists, but no service worker/offline PWA flow is configured.
+- Automated backend suite most recently passed 11 tests and frontend build passed. These are local tests/builds, not live integration verification. The latest Atlas SRV/TXT resolution attempt returned `ECONNREFUSED`, preventing server startup and live end-to-end checks.
+
+## Deployment topology
+
+The prepared target is one Render Node web service (`server` root, `node src/index.js`, `/api/health` health check, Starter plan) plus a Vercel static Vite project (`client` root, `npm run build`, output `dist`). The Render service receives `PORT` from the platform; server secrets and database URL are configured only in Render's environment settings. Vercel receives only the public `VITE_API_BASE_URL` and `VITE_WS_URL` build settings. The backend's exact `CORS_ORIGIN` must match the final Vercel origin. Render supports WebSocket upgrades, but reconnect/replay remains important during instance replacement. A single backend instance is required because simulator loop state and fan-out are in memory. Deployment and production Atlas connectivity are not verified.

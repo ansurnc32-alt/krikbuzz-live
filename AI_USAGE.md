@@ -1,13 +1,13 @@
-# AI usage
+# AI usage log
 
 ## Development assistance
 
-OpenAI Codex was used as a coding assistant during this repository work: it inspected the existing files, proposed and edited JavaScript implementation and documentation, and ran local build/test commands. Generated changes were reviewed and tested where the local environment allowed. This statement does not imply that every integration path was tested.
+OpenAI Codex was used to inspect, edit, and document the JavaScript application and to run local test/build commands. Image-generation tooling was used to create original fictional cricket character, stadium, and crest assets used in the frontend. These tools did not provide live sports data. Code and assets were reviewed in the workspace; a successful production build does not establish live backend integration.
 
-## AI features in the application
+## Application AI features
 
-- **Fan chat moderation:** the server sends the submitted message to Google Gemini for an allow/block classification. The text is treated as untrusted data. The server persists and broadcasts only an allowed message. Provider failure fails closed; it does not bypass moderation.
-- **Ball commentary:** after a delivery is saved and broadcast, the server asynchronously asks Gemini for a short line using only fields from that delivery. Provider failure does not affect the score feed.
-- **Ask the Match:** supported answers are computed from MongoDB Match and Ball records. The current implementation does not send questions to Gemini, so answers cannot be invented by a generative model. Unsupported questions receive an explicit unavailable response.
+- **Gemini chat moderation**: the server sends submitted message text as untrusted input for an allow/block classification. A blocked message is rejected; provider failure fails closed and is not silently accepted.
+- **Gemini ball commentary**: after a delivery is persisted and broadcast, the server asynchronously requests one concise line using that delivery's fields. Failure is isolated from live scoring.
+- **Ask the Match**: answers are computed from MongoDB match and ball data. Questions are not currently sent to Gemini; unsupported facts are reported unavailable.
 
-The Gemini API key is read only by the backend from `GEMINI_API_KEY`; it must not be placed in frontend code or committed. No live Gemini call or API key was available during local verification. Moderation and generated commentary behavior against Google’s real provider therefore remain unverified.
+`GEMINI_API_KEY` is server-only. `GEMINI_MODEL` is configurable and currently documented as `gemini-3.5-flash-lite`. No successful real Gemini moderation/commentary request is verified in the latest environment. Automated provider behavior tests use doubles and are not live-provider tests.

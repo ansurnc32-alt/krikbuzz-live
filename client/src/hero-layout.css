@@ -1,0 +1,88 @@
+.match-hero{position:relative;isolation:isolate;overflow:hidden;border:1px solid #425671;border-radius:16px;background:linear-gradient(180deg,rgba(13,23,38,.74) 0%,rgba(16,27,45,.42) 48%,rgba(12,21,34,.92) 100%),url('/arena/stadium.png') center 38%/cover no-repeat;box-shadow:0 24px 60px #050b1480}
+.match-hero:before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 12% 72%,rgba(198,243,107,.14) 0%,transparent 34%),radial-gradient(ellipse at 88% 72%,rgba(54,184,244,.16) 0%,transparent 34%)}
+.hero-topline{position:relative;z-index:2;height:46px;padding:0 20px;background:rgba(13,23,38,.65);border-bottom:1px solid #ffffff16}
+.hero-top-zone{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;min-height:76px;padding:14px 160px 6px;text-align:center}
+.hero-top-zone h1{margin:3px 0;font:800 clamp(22px,2.4vw,32px)/1.1 var(--font-ui);letter-spacing:-.03em}
+.hero-top-zone h1 span{color:var(--lime);font-weight:700;font-size:.76em}
+.hero-top-zone .eyebrow{margin:0;letter-spacing:.16em}
+.hero-top-zone .match-subtitle{margin:5px 0 0;display:flex;justify-content:center;align-items:center;gap:8px;font-size:12px;color:#c5d1de}
+.hero-top-zone .match-subtitle i{font-style:normal;color:var(--lime)}
+.hero-top-zone .innings-chip{position:absolute;right:20px;top:50%;transform:translateY(-50%);background:rgba(16,27,45,.75);border-color:rgba(164,178,194,.35);border-radius:10px;padding:9px 14px}
+.hero-top-zone .innings-chip b{color:var(--lime);margin-left:4px;font-size:12px}
+
+.hero-middle-zone{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(14px,2.5vw,34px);padding:10px clamp(185px,16vw,210px) 18px}
+.hero-team{min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.hero-team-home{align-items:flex-end}
+.hero-team-away{align-items:flex-start}
+.hero-team-visual{display:flex;align-items:center;gap:clamp(10px,1.6vw,20px)}
+.hero-team-logo{display:block;width:clamp(76px,7.5vw,106px);height:clamp(84px,8.5vw,118px);object-fit:contain;filter:drop-shadow(0 10px 20px rgba(4,10,18,.82))}
+.hero-team-code{padding:7px 18px;border:1px solid rgba(173,192,214,.32);border-radius:10px;background:rgba(16,29,46,.82);color:#eef4fa;font-size:14px;font-weight:800;letter-spacing:.05em;box-shadow:0 6px 16px rgba(4,10,18,.45)}
+.hero-team>b{font-size:13px;font-weight:800;color:#eef4fa}
+.hero-score-center{justify-self:center;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-score-center .score-number{white-space:nowrap;font-family:var(--font-score)!important;font-style:italic;font-size:clamp(74px,7.6vw,104px)!important;font-weight:800;line-height:.84;letter-spacing:.02em;text-shadow:0 10px 30px rgba(4,10,18,.85)}
+.hero-score-center .score-number span{color:var(--lime);margin:0 3px}
+.hero-score-center .score-caption{display:inline-block;margin-top:10px;padding:5px 22px;border:1.5px solid var(--lime);border-radius:20px;background:rgba(13,24,39,.82);font-size:10px;font-weight:800;letter-spacing:.16em;white-space:nowrap;color:#eef4fa}
+
+.hero-bottom-zone{position:relative;z-index:3;display:flex;justify-content:center;padding:4px 190px 20px}
+.hero-stats-grid{width:min(100%,820px);display:grid;grid-template-columns:minmax(84px,.82fr) minmax(84px,.82fr) minmax(125px,1.2fr) minmax(230px,2fr);align-items:center;gap:0;padding:12px 14px;border:1px solid rgba(198,243,107,.55);border-radius:16px;background:linear-gradient(110deg,rgba(13,25,40,.92),rgba(19,40,52,.9) 55%,rgba(14,31,48,.92));box-shadow:0 14px 34px rgba(4,10,18,.68);backdrop-filter:blur(6px)}
+.hero-stat,.hero-progress{min-width:0;display:grid;align-content:center;justify-items:start;gap:3px;padding:2px 14px;text-align:left}
+.hero-stat+.hero-stat,.hero-progress{border-left:1px solid rgba(255,255,255,.12)}
+.hero-stat>span{font-size:9px;font-weight:800;letter-spacing:.06em;white-space:nowrap;color:#b8c6d4}
+.hero-stat>b{font:800 23px var(--font-ui);line-height:1.1;font-variant-numeric:tabular-nums;color:#fff}
+.hero-stat>small{font-size:8.5px;line-height:1.25;color:#99aab9}
+.hero-progress{justify-items:center;gap:8px;padding:2px 12px}
+.hero-progress-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero-progress-head>span{font-size:9px;font-weight:800;letter-spacing:.06em;white-space:nowrap;color:#c3d0de}
+.hero-current-over{color:var(--lime)!important}
+.hero-current-over b{color:#fff;margin-left:4px;font-size:11px}
+.hero-over-balls{display:flex;justify-content:center;gap:5px;flex-wrap:nowrap}
+.hero-over-balls .ball-chip{flex:0 0 auto;width:27px;height:27px;font-size:10px}
+
+.hero-player-card{position:absolute;bottom:16px;z-index:4;width:160px;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(169,189,209,.24);border-left:2px solid var(--lime);border-radius:11px;background:linear-gradient(165deg,rgba(20,39,58,.9),rgba(12,22,36,.96));box-shadow:0 12px 28px rgba(4,10,18,.72)}
+.hero-player-card-left{left:16px}
+.hero-player-card-right{right:16px;border-left:1px solid rgba(169,189,209,.24);border-right:2px solid var(--sky);text-align:right}
+.hero-player-art{position:relative;width:100%;height:152px;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,rgba(54,90,122,.42),rgba(13,24,41,.9))}
+.hero-player-art img{display:block;width:200%;height:100%;max-width:none;object-fit:cover}
+.hero-player-art-left img{width:205%;object-position:left top}
+.hero-player-art-right img{width:218%;margin-left:-116%;object-position:right top}
+.hero-player-info{display:grid;justify-items:start;gap:3px;padding:8px 10px 9px;background:rgba(12,22,36,.95);border-top:1px solid rgba(255,255,255,.08)}
+.hero-player-card-right .hero-player-info{justify-items:end}
+.hero-player-info b{font-size:13px;font-weight:800;line-height:1.15;color:#fff}
+.hero-player-info small{font-size:9px;color:#b8c7d6}
+.hero-role{display:inline-flex;padding:2px 7px;border-radius:20px;background:var(--lime);color:#142238;font-size:8px;font-weight:800;letter-spacing:.05em}
+.hero-role.bowler-role{background:var(--sky)}
+
+@media(max-width:1100px){
+  .hero-middle-zone{padding-inline:150px}
+  .hero-bottom-zone{padding-inline:155px}
+  .hero-player-card{width:136px}
+  .hero-player-art{height:130px}
+}
+@media(max-width:860px){
+  .hero-top-zone{padding:12px 104px 6px}
+  .hero-middle-zone{gap:18px;padding:8px 20px 14px}
+  .hero-team-logo{width:76px;height:86px}
+  .hero-team-code{padding:5px 14px;font-size:13px}
+  .hero-bottom-zone{padding:4px 16px 14px}
+  .hero-stats-grid{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px;padding:12px 10px}
+  .hero-stat{justify-items:center;text-align:center;padding:2px 8px}
+  .hero-progress{grid-column:1/-1;border-left:0;border-top:1px solid rgba(255,255,255,.14);padding-top:10px}
+  .hero-progress-head{justify-content:center;gap:18px}
+  .hero-player-card{position:static;width:calc(50% - 20px);display:inline-flex;margin:0 10px 14px;vertical-align:top}
+}
+@media(max-width:600px){
+  .hero-top-zone{min-height:66px;padding:10px 84px 4px}
+  .hero-top-zone h1{font-size:17px}
+  .hero-top-zone .innings-chip{right:10px;padding:6px 10px;font-size:8px}
+  .hero-middle-zone{gap:10px;padding:6px 10px 12px}
+  .hero-team-visual{gap:8px}
+  .hero-team-logo{width:54px;height:62px}
+  .hero-team-code{padding:4px 10px;font-size:11px;border-radius:7px}
+  .hero-score-center .score-number{font-size:56px!important}
+  .hero-score-center .score-caption{padding:3px 12px;font-size:8px}
+  .hero-bottom-zone{padding:2px 10px 12px}
+  .hero-stat>b{font-size:20px}
+  .hero-over-balls .ball-chip{width:24px;height:24px;font-size:9px}
+  .hero-player-card{width:calc(50% - 14px);margin:0 7px 12px}
+  .hero-player-art{height:118px}
+}
