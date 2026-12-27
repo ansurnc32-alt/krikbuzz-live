@@ -109,10 +109,10 @@ function ScoreTable({ title, headers, rows, empty }) {
   return <div className="score-table-wrap"><h3>{title}</h3><table className="score-table"><thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.length ? rows.map((row, i) => <tr key={`${row[0]}-${i}`}>{row.map((cell, j) => j === 0 ? <th scope="row" key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>) : <tr><td colSpan={headers.length} className="table-empty">{empty}</td></tr>}</tbody></table></div>;
 }
 
-function PredictionsPanel({ match, user, leaderboard, prediction, onSubmit, busy, feedback, onLeaderboard }) {
+function PredictionsPanel({ match, balls, user, leaderboard, prediction, onSubmit, busy, feedback, onLeaderboard }) {
   const [bucket, setBucket] = useState('6-10');
   const currentOver = Math.floor((match.legalBalls || 0) / 6);
-  const locked = match.status === 'completed' || match.status === 'live' && (match.legalBalls || 0) % 6 === 0 && match.legalBalls > 0;
+  const locked = match.status === 'completed' || balls.some((ball) => ball.innings === (match.currentInnings || 1) && ball.over === currentOver);
   return <section className="panel"><div className="panel-head"><div><span className="panel-index">03 / READ THE GAME</span><h2>Over predictions</h2></div><span className="panel-note">10 pts exact · 3 pts adjacent</span></div>
     <div className="prediction-target"><span>TARGET OVER</span><b>Over {currentOver + 1}</b><small>One entry per fan, per over</small></div>
     {!user ? <StateBox title="Sign in to predict" detail="Predictions are available to authenticated Fans." /> : user.role !== 'Fan' ? <StateBox title="Fan predictions" detail="Only Fan accounts can submit predictions." /> : prediction ? <div className="prediction-saved" role="status"><span className="saved-check">✓</span><div><b>Your prediction is on the board</b><small>Over {prediction.over + 1} · {prediction.bucket}</small></div><span className="pending-tag">{prediction.scored ? `${prediction.points} PTS` : 'PENDING'}</span></div> : locked ? <StateBox title="This over is locked" detail="Predictions close when the first legal ball of an over begins." /> : <form className="prediction-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ innings: match.currentInnings || 1, over: currentOver, bucket }); }}><fieldset><legend>How many runs in the over?</legend><div className="bucket-options">{['0-5', '6-10', '11+'].map((item) => <label key={item} className={bucket === item ? 'chosen' : ''}><input type="radio" name="run-bucket" value={item} checked={bucket === item} onChange={() => setBucket(item)} /><span>{item}</span></label>)}</div></fieldset><button className="primary-button" disabled={busy}>{busy ? 'Submitting…' : 'Lock in prediction'}<span aria-hidden="true">↗</span></button>{feedback && <p className="form-feedback" role="status">{feedback}</p>}</form>}
@@ -240,7 +240,7 @@ function App() {
   const renderPanel = () => {
     if (view === 'commentary') return <CommentaryPanel balls={currentBalls} loading={loading && !currentBalls.length} error={matchError} />;
     if (view === 'scorecard') return <ScorecardPanel balls={balls} match={match || {}} />;
-    if (view === 'predictions') return <PredictionsPanel match={match || {}} user={user} leaderboard={leaderboard} prediction={prediction} onSubmit={submitPrediction} busy={predictionBusy} feedback={predictionFeedback} onLeaderboard={() => loadMatch(true)} />;
+    if (view === 'predictions') return <PredictionsPanel match={match || {}} balls={balls} user={user} leaderboard={leaderboard} prediction={prediction} onSubmit={submitPrediction} busy={predictionBusy} feedback={predictionFeedback} onLeaderboard={() => loadMatch(true)} />;
     if (view === 'leaderboard') return <LeaderboardPanel leaderboard={leaderboard} loading={loading} error={leaderboardError} />;
     return <ChatPanel user={user} messages={messages} connection={liveState} busy={chatBusy} feedback={chatFeedback} text={chatText} onText={setChatText} onSend={submitChat} />;
   };
