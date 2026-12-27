@@ -69,7 +69,7 @@ function ConnectionBadge({ state }) {
 }
 
 function ScoreHero({ match, liveState, balls, isDemo }) {
-  const teams = isDemo ? [{ name: 'Harbor Hawks', shortName: 'HH' }, { name: 'Valley Vipers', shortName: 'VV' }] : (match.teams || []);
+  const teams = match.teams || [];
   const positions = Array.from({ length: 6 }, (_, index) => balls.filter((ball) => ball.ball === index + 1).at(-1));
   const latest = balls.at(-1);
   return <section className="match-hero" aria-label="Current match score">
@@ -78,10 +78,10 @@ function ScoreHero({ match, liveState, balls, isDemo }) {
     <div className="hero-middle-zone">
       <div className="hero-team hero-team-home">
         <div className="hero-team-visual">
-          {isDemo && <img className="hero-team-logo" src="/arena/harbor-hawks.png" alt="Harbor Hawks crest" />}
+          {teams[0]?.logo && <img className="hero-team-logo" src={teams[0].logo} alt={`${teams[0].name} crest`} />}
           <span className="hero-team-code">{teams[0]?.shortName || '—'}</span>
         </div>
-        {!isDemo && <b>{teams[0]?.name || 'Team one'}</b>}
+        <b>{teams[0]?.name || 'Team one'}</b>
       </div>
       <div className="hero-score-center">
         <div className="score-number">{match.score ?? 0}<span>/</span>{match.wickets ?? 0}</div>
@@ -90,9 +90,9 @@ function ScoreHero({ match, liveState, balls, isDemo }) {
       <div className="hero-team hero-team-away">
         <div className="hero-team-visual">
           <span className="hero-team-code">{teams[1]?.shortName || '—'}</span>
-          {isDemo && <img className="hero-team-logo" src="/arena/valley-vipers.png" alt="Valley Vipers crest" />}
+          {teams[1]?.logo && <img className="hero-team-logo" src={teams[1].logo} alt={`${teams[1].name} crest`} />}
         </div>
-        {!isDemo && <b>{teams[1]?.name || 'Team two'}</b>}
+        <b>{teams[1]?.name || 'Team two'}</b>
       </div>
     </div>
     <div className="hero-bottom-zone">
@@ -106,16 +106,6 @@ function ScoreHero({ match, liveState, balls, isDemo }) {
         </div>
       </div>
     </div>
-    {isDemo && <>
-      <article className="hero-player-card hero-player-card-left">
-        <div className="hero-player-art hero-player-art-left"><img src="/arena/demo-player-pair.png" alt="Fictional demo batter Ari Cole holding a cricket bat" /></div>
-        <div className="hero-player-info"><b>Ari Cole</b><span className="hero-role">BATTER</span><small>India · Demo XI</small></div>
-      </article>
-      <article className="hero-player-card hero-player-card-right">
-        <div className="hero-player-art hero-player-art-right"><img src="/arena/demo-player-pair.png" alt="Fictional demo bowler Nia Hart holding a cricket ball" /></div>
-        <div className="hero-player-info"><b>Nia Hart</b><span className="hero-role bowler-role">BOWLER</span><small>Australia · Demo XI</small></div>
-      </article>
-    </>}
   </section>;
 }
 function LoadingStage({ label = 'Preparing your match...' }) {
@@ -235,7 +225,6 @@ function hashSeed(input) {
 
 function teamTheme(team, index) {
   const short = String(team?.shortName || team?.name?.slice(0, 2) || `T${index + 1}`).toUpperCase();
-  const knownLogos = { HH: '/arena/harbor-hawks.png', VV: '/arena/valley-vipers.png' };
   const presets = [
     { accent: '#c6f36b', jersey: '#1b3536', trim: '#c6f36b' },
     { accent: '#36b8f4', jersey: '#152e4f', trim: '#36b8f4' },
@@ -246,66 +235,24 @@ function teamTheme(team, index) {
   return {
     name: team?.name || `Team ${index + 1}`,
     shortName: short,
-    logo: team?.logo || knownLogos[short] || '',
+    logo: team?.logo || '',
     ...palette,
   };
 }
 
-const DEMO_ROSTER_POOL = [
-  [
-    { name: 'Ari Cole', role: 'Batter', isCaptain: true },
-    { name: 'Dev Patel', role: 'Batter' },
-    { name: 'Samir Rao', role: 'Wicketkeeper', isKeeper: true },
-    { name: 'Liam Brooks', role: 'Batter' },
-    { name: 'Tariq Malik', role: 'All-rounder' },
-    { name: 'Noah Reid', role: 'All-rounder' },
-    { name: 'Kieran Shaw', role: 'Bowler' },
-    { name: 'Rohan Nair', role: 'Bowler' },
-    { name: 'Ethan Cruz', role: 'Bowler' },
-    { name: 'Vikram Sen', role: 'Bowler' },
-    { name: 'Owen Blake', role: 'Bowler' },
-  ],
-  [
-    { name: 'Nia Hart', role: 'Bowler', isCaptain: true },
-    { name: 'Maya Lin', role: 'Batter' },
-    { name: 'Zara Khan', role: 'Wicketkeeper', isKeeper: true },
-    { name: 'Chloe Vance', role: 'Batter' },
-    { name: 'Elena Roy', role: 'Batter' },
-    { name: 'Priya Iyer', role: 'All-rounder' },
-    { name: 'Tessa Cole', role: 'All-rounder' },
-    { name: 'Sana Mir', role: 'Bowler' },
-    { name: 'Hana Sato', role: 'Bowler' },
-    { name: 'Ruby Fox', role: 'Bowler' },
-    { name: 'Nora Dean', role: 'Bowler' },
-  ],
-];
-
 function resolvePlayingXI(match, team, index) {
   const rawList = team?.playingXI || team?.players || team?.squad || match?.playingXI?.[index] || match?.playingXI?.[team?.shortName] || match?.players?.[index];
-  if (Array.isArray(rawList) && rawList.length) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList.slice(0, 11).filter((player) => typeof player === 'string' ? player.trim() : Boolean(player?.name)).map((player, idx) => {
+    if (typeof player === 'string') return { name: player, role: 'Player', isCaptain: false, isKeeper: false };
+    const role = player.role || 'Player';
     return {
-      isDemoRoster: false,
-      players: rawList.slice(0, 11).map((player, idx) => {
-        if (typeof player === 'string') return { name: player, role: idx < 4 ? 'Batter' : idx < 7 ? 'All-rounder' : 'Bowler', isCaptain: false, isKeeper: false };
-        const role = player.role || 'Player';
-        return {
-          name: player.name || `Player ${idx + 1}`,
-          role,
-          isCaptain: Boolean(player.isCaptain || player.captain),
-          isKeeper: Boolean(player.isKeeper || player.wicketkeeper || /keeper|wk/i.test(role)),
-        };
-      }),
+      name: player.name,
+      role,
+      isCaptain: Boolean(player.isCaptain || player.captain),
+      isKeeper: Boolean(player.isKeeper || player.wicketkeeper || /keeper|wk/i.test(role)),
     };
-  }
-  const basePool = DEMO_ROSTER_POOL[index % DEMO_ROSTER_POOL.length];
-  const offset = hashSeed(`${match?._id || 'match'}:${team?.shortName || index}`) % basePool.length;
-  const rotated = [...basePool.slice(offset), ...basePool.slice(0, offset)].map((player, idx) => ({
-    ...player,
-    isCaptain: idx === 0,
-    isKeeper: idx === 2,
-    role: idx === 2 ? 'Wicketkeeper' : player.role,
-  }));
-  return { isDemoRoster: true, players: rotated };
+  });
 }
 
 function PlayerAvatar({ name, role, theme, index }) {
@@ -342,17 +289,17 @@ function PlayerAvatar({ name, role, theme, index }) {
 }
 
 function PlayingXIPanel({ match }) {
-  const teams = match?.teams?.length >= 2 ? match.teams : [{ name: 'Home XI', shortName: 'HM' }, { name: 'Away XI', shortName: 'AW' }];
+  const teams = match?.teams?.slice(0, 2) || [];
   const [teamIndex, setTeamIndex] = useState(0);
   useEffect(() => { setTeamIndex(0); }, [match?._id]);
-  const activeTeam = teams[teamIndex] || teams[0];
+  const activeTeam = teams[teamIndex] || teams[0] || {};
   const theme = teamTheme(activeTeam, teamIndex);
-  const { players, isDemoRoster } = resolvePlayingXI(match, activeTeam, teamIndex);
+  const players = resolvePlayingXI(match, activeTeam, teamIndex);
 
   return <section className="panel xi-panel" aria-labelledby="xi-heading">
     <div className="panel-head">
       <div><span className="panel-index">03 / MATCH SQUADS</span><h2 id="xi-heading">Playing XI</h2></div>
-      <span className="panel-note">{isDemoRoster ? 'Demo roster' : 'Official XI'}</span>
+      <span className="panel-note">{players.length ? 'Official XI' : 'Roster unavailable'}</span>
     </div>
     <div className="xi-team-tabs" role="tablist" aria-label="Select team Playing XI">
       {teams.slice(0, 2).map((team, idx) => {
@@ -360,20 +307,19 @@ function PlayingXIPanel({ match }) {
         const active = teamIndex === idx;
         return <button key={`${t.shortName}-${idx}`} type="button" role="tab" aria-selected={active} className={`xi-team-tab ${active ? 'active' : ''}`} style={{ '--xi-accent': t.accent }} onClick={() => setTeamIndex(idx)}>
           {t.logo ? <img className="xi-tab-logo" src={t.logo} alt="" /> : <span className="xi-tab-mono">{t.shortName}</span>}
-          <span><b>{t.name}</b><small>{t.shortName} · 11 players</small></span>
+          <span><b>{t.name}</b><small>{t.shortName} · {resolvePlayingXI(match, team, idx).length || 'Roster unavailable'}</small></span>
         </button>;
       })}
     </div>
-    {isDemoRoster && <div className="xi-demo-banner" role="note"><b>DEMO PLAYING XI</b><span>Player roster unavailable from match API — showing a demo Playing XI for {theme.name}.</span></div>}
     <div className="xi-grid" role="tabpanel" aria-label={`${theme.name} Playing XI`}>
-      {players.map((player, idx) => <article key={`${theme.shortName}-${idx}-${player.name}`} className="xi-card" style={{ '--xi-accent': theme.accent }}>
+      {players.length ? players.map((player, idx) => <article key={`${theme.shortName}-${idx}-${player.name}`} className="xi-card" style={{ '--xi-accent': theme.accent }}>
         <span className="xi-num">{String(idx + 1).padStart(2, '0')}</span>
         <PlayerAvatar name={player.name} role={player.role} theme={theme} index={idx} />
         <div className="xi-info">
           <div className="xi-name-row"><b>{player.name}</b>{player.isCaptain && <span className="xi-badge xi-badge-c" title="Captain">C</span>}{player.isKeeper && <span className="xi-badge xi-badge-wk" title="Wicketkeeper">WK</span>}</div>
           <span className="xi-role">{player.role}</span>
         </div>
-      </article>)}
+      </article>) : <StateBox title="Playing XI unavailable" detail={`No player roster is stored for ${theme.name}.`} />}
     </div>
   </section>;
 }
