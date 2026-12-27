@@ -37,6 +37,13 @@ const matchSchema = new mongoose.Schema({
   legalBalls: { type: Number, default: 0, min: 0 },
   runRate: { type: Number, default: 0, min: 0 },
   lastBallSeq: { type: Number, default: 0, min: 0 },
+  inningsSummary: {
+    innings: { type: Number, min: 1 },
+    ballCount: { type: Number, min: 0 },
+    lastBallSeq: { type: Number, min: 0 },
+    highlights: { type: [String], default: [] },
+    generatedAt: { type: Date },
+  },
 }, { timestamps: true, versionKey: false });
 
 export default mongoose.model('Match', matchSchema);

@@ -5,6 +5,7 @@ import { scoreDelivery } from './scorecard.js';
 import { publishBall } from './liveFeed.js';
 import { generateCommentary } from './commentary.js';
 import { settleCompletedOver } from './predictions.js';
+import { getOrGenerateInningsSummary } from './inningsSummary.js';
 
 const queues = new Map();
 
@@ -37,7 +38,10 @@ async function persistDelivery(matchId, input) {
   const result = ball.toObject();
   publishBall(result);
   void generateCommentary(result).catch(() => {});
-  if (scored.legal && scored.legalBalls % 6 === 0) void settleCompletedOver(matchId, input.innings, scored.over).catch((error) => console.error(`Prediction scoring failed: ${error.message}`));
+  if (scored.legal && scored.legalBalls % 6 === 0) {
+    void settleCompletedOver(matchId, input.innings, scored.over).catch((error) => console.error(`Prediction scoring failed: ${error.message}`));
+    void getOrGenerateInningsSummary({ matchId, innings: input.innings }).catch(() => {});
+  }
   return result;
 }
 

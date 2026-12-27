@@ -245,10 +245,48 @@ function CommentaryPanel({ balls, loading, error, liveState }) {
   </section>;
 }
 
-function ScorecardPanel({ balls, match }) {
+function InningsSummaryCard({ matchId, innings, ballCount, user }) {
+  const [summary, setSummary] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const fetchSummary = useCallback(async () => {
+    if (!user || !matchId) return;
+    setBusy(true); setError('');
+    try {
+      const data = await api(`/matches/${encodeURIComponent(matchId)}/summary?innings=${innings}`);
+      setSummary(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }, [matchId, innings, user]);
+
+  useEffect(() => {
+    if (user) void fetchSummary();
+    else { setSummary(null); setError(''); }
+  }, [user, ballCount, fetchSummary]);
+
+  return <div className="summary-card" aria-label="AI Innings Summary">
+    <div className="summary-head">
+      <div><span className="panel-index">AI INNINGS SUMMARY</span><h3>Three key highlights</h3></div>
+      {user && <button type="button" className="text-button" disabled={busy} onClick={fetchSummary}>{busy ? 'Updating…' : 'Refresh ↻'}</button>}
+    </div>
+    {!user ? <p className="summary-muted">Sign in to view the AI innings summary.</p>
+      : busy && !summary ? <div className="summary-loading" role="status"><span className="loader" aria-hidden="true" /><span>Generating innings highlights…</span></div>
+      : error ? <p className="form-feedback error" role="status">{error}</p>
+      : summary?.status === 'insufficient_data' ? <p className="summary-muted">{summary.message}</p>
+      : summary?.highlights?.length ? <ol className="summary-list">{summary.highlights.map((item, idx) => <li key={idx}><span>{String(idx + 1).padStart(2, '0')}</span><p>{item}</p></li>)}</ol>
+      : <p className="summary-muted">Innings summary will appear once deliveries are recorded.</p>}
+  </div>;
+}
+
+function ScorecardPanel({ balls, match, user, matchId }) {
   const innings = balls.filter((ball) => !match.currentInnings || ball.innings === match.currentInnings);
   const batters = scoreBatters(innings); const bowlers = scoreBowlers(innings);
   return <section className="panel"><div className="panel-head"><div><span className="panel-index">02 / INNINGS DATA</span><h2>Scorecard</h2></div><span className="panel-note">Innings {match.currentInnings || 1}</span></div>
+    <InningsSummaryCard matchId={matchId} innings={match.currentInnings || 1} ballCount={innings.length} user={user} />
     <ScoreTable title="Batting" headers={['Batter', 'R', '4s', '6s']} rows={batters.map((row) => [row.name, row.runs, row.fours, row.sixes])} empty="Batter figures appear after deliveries are recorded." />
     <ScoreTable title="Bowling" headers={['Bowler', 'Overs', 'Runs', 'W']} rows={bowlers.map((row) => [row.name, displayOvers(row.legal), row.conceded, row.wickets])} empty="Bowler figures appear after deliveries are recorded." />
     <p className="data-caveat">Figures are calculated from stored deliveries. Batter balls faced and extras breakdown are not currently exposed by the API.</p>
@@ -542,7 +580,7 @@ function App() {
   const chooseMatch = (id) => { setMatchId(id); setView('commentary'); };
   const renderPanel = () => {
     if (view === 'commentary') return <CommentaryPanel balls={currentBalls} loading={loading && !currentBalls.length} error={matchError} liveState={liveState} />;
-    if (view === 'scorecard') return <ScorecardPanel balls={balls} match={match || {}} />;
+    if (view === 'scorecard') return <ScorecardPanel balls={balls} match={match || {}} user={user} matchId={matchId} />;
     if (view === 'playing-xi') return <PlayingXIPanel match={match || {}} />;
     if (view === 'predictions') return <PredictionsPanel match={match || {}} balls={balls} user={user} leaderboard={leaderboard} prediction={prediction} onSubmit={submitPrediction} busy={predictionBusy} feedback={predictionFeedback} onLeaderboard={() => loadMatch(true)} />;
     if (view === 'leaderboard') return <LeaderboardPanel leaderboard={leaderboard} loading={loading} error={leaderboardError} />;

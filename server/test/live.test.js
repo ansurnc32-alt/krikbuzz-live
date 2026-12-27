@@ -12,6 +12,7 @@ import { answerFromMatchData } from '../src/services/askMatch.js';
 import { signToken, verifyToken } from '../src/middleware/auth.js';
 import { classifyStartupError, validateMongoUri } from '../src/config/startupDiagnostics.js';
 import Match from '../src/models/Match.js';
+import { getOrGenerateInningsSummary, summarizeInningsFacts } from '../src/services/inningsSummary.js';
 
 test('scores legal runs and legal balls while wides do not advance the innings', () => {
   const initial = { score: 10, wickets: 1, legalBalls: 5 };
@@ -145,4 +146,74 @@ test('Match schema stores persistent team logos, playingXI rosters and current s
   assert.equal(doc.teams[1].logoUrl, '/arena/valley-vipers.png');
   assert.equal(doc.currentBatter, 'Ari Cole');
   assert.equal(doc.currentBowler, 'Nia Hart');
+});
+
+test('innings summary requires at least 3 deliveries and returns insufficient_data without calling provider', async () => {
+  let called = false;
+  const result = await getOrGenerateInningsSummary({
+    matchId: 'demo',
+    innings: 1,
+    loadMatch: async () => ({ _id: 'demo', currentInnings: 1, teams: [{ name: 'Harbor Hawks' }, { name: 'Valley Vipers' }] }),
+    loadBalls: async () => [
+      { seq: 1, innings: 1, over: 0, ball: 1, batter: 'A', bowler: 'B', runs: 1, extras: 0, legal: true },
+      { seq: 2, innings: 1, over: 0, ball: 2, batter: 'A', bowler: 'B', runs: 4, extras: 0, legal: true },
+    ],
+    provider: async () => { called = true; return '[]'; },
+  });
+  assert.equal(called, false);
+  assert.equal(result.status, 'insufficient_data');
+  assert.deepEqual(result.highlights, []);
+});
+
+test('innings summary grounds facts, caches highlights, invalidates on new ball, and handles provider failures', async () => {
+  const balls = [
+    { seq: 1, innings: 1, over: 0, ball: 1, batter: 'Ari Cole', bowler: 'Nia Hart', runs: 4, extras: 0, legal: true },
+    { seq: 2, innings: 1, over: 0, ball: 2, batter: 'Ari Cole', bowler: 'Nia Hart', runs: 6, extras: 0, legal: true },
+    { seq: 3, innings: 1, over: 0, ball: 3, batter: 'Ari Cole', bowler: 'Nia Hart', runs: 0, extras: 0, wicket: true, wicketType: 'bowled', dismissedBatter: 'Ari Cole', legal: true },
+  ];
+  const factsCheck = summarizeInningsFacts({ currentInnings: 1, teams: [{ name: 'Harbor Hawks' }] }, balls, 1);
+  assert.equal(factsCheck.facts.score, '10/1');
+  assert.equal(factsCheck.facts.topBatter.name, 'Ari Cole');
+  assert.equal(factsCheck.facts.topBowler.wickets, 1);
+
+  let providerCalls = 0;
+  let savedSummary = null;
+  const fresh = await getOrGenerateInningsSummary({
+    matchId: 'demo',
+    innings: 1,
+    loadMatch: async () => ({ _id: 'demo', currentInnings: 1, teams: [{ name: 'Harbor Hawks' }], inningsSummary: savedSummary }),
+    loadBalls: async () => balls,
+    saveSummary: async (_id, s) => { savedSummary = s; },
+    provider: async (prompt) => {
+      providerCalls += 1;
+      assert.match(prompt, /Ari Cole/);
+      assert.match(prompt, /Nia Hart/);
+      return JSON.stringify(['Highlight 1', 'Highlight 2', 'Highlight 3']);
+    },
+  });
+  assert.equal(fresh.status, 'ready');
+  assert.equal(fresh.cached, false);
+  assert.equal(fresh.highlights.length, 3);
+  assert.equal(providerCalls, 1);
+
+  const cached = await getOrGenerateInningsSummary({
+    matchId: 'demo',
+    innings: 1,
+    loadMatch: async () => ({ _id: 'demo', currentInnings: 1, teams: [{ name: 'Harbor Hawks' }], inningsSummary: savedSummary }),
+    loadBalls: async () => balls,
+    provider: async () => { providerCalls += 1; return '[]'; },
+  });
+  assert.equal(cached.cached, true);
+  assert.equal(providerCalls, 1);
+
+  await assert.rejects(
+    getOrGenerateInningsSummary({
+      matchId: 'demo',
+      innings: 1,
+      loadMatch: async () => ({ _id: 'demo', currentInnings: 1, teams: [{ name: 'Harbor Hawks' }], inningsSummary: savedSummary }),
+      loadBalls: async () => [...balls, { seq: 4, innings: 1, over: 0, ball: 4, batter: 'Mika Ross', bowler: 'Nia Hart', runs: 1, extras: 0, legal: true }],
+      provider: async () => { throw new Error('Gemini down'); },
+    }),
+    (err) => err.status === 503,
+  );
 });

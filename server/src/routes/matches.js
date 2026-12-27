@@ -8,6 +8,7 @@ import { validatePrediction, isOverLocked, leaderboardFor } from '../services/pr
 import { acceptChat } from '../services/chat.js';
 import Ball from '../models/Ball.js';
 import { answerFromMatchData } from '../services/askMatch.js';
+import { getOrGenerateInningsSummary } from '../services/inningsSummary.js';
 
 const router = Router();
 const asyncRoute = (handler) => (request, response, next) => Promise.resolve(handler(request, response, next)).catch(next);
@@ -54,6 +55,12 @@ router.post('/:id/chat', authenticate, requireRole('Fan'), asyncRoute(async (req
   if (!match) return response.status(404).json({ error: 'Match not found' });
   const message = await acceptChat({ matchId: request.params.id, user: { ...request.auth, name: user.name }, text: text.trim() });
   return response.status(201).json({ message });
+}));
+router.get('/:id/summary', authenticate, asyncRoute(async (request, response) => {
+  const innings = request.query.innings === undefined ? undefined : Number(request.query.innings);
+  if (innings !== undefined && (!Number.isSafeInteger(innings) || innings < 1)) return response.status(400).json({ error: 'Invalid innings parameter' });
+  const summary = await getOrGenerateInningsSummary({ matchId: request.params.id, innings });
+  return response.json(summary);
 }));
 router.post('/:id/ask', asyncRoute(async (request, response) => {
   const question = request.body?.question;
