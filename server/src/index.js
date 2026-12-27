@@ -12,7 +12,7 @@ try {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not configured');
   validateMongoUri(process.env.MONGODB_URI);
   startupStage = 'connect';
-  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, family: 4 });
   startupStage = 'listen';
   const server = createServer(app);
   attachWebSocket(server);
