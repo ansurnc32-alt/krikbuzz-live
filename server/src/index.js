@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import { createServer } from 'node:http';
 import { attachWebSocket } from './websocket.js';
-import { classifyStartupError, validateMongoUri } from './config/startupDiagnostics.js';
+import { classifyStartupError, codesOf, validateMongoUri } from './config/startupDiagnostics.js';
 
 const port = Number(process.env.PORT) || 3000;
 
@@ -18,6 +18,7 @@ try {
   attachWebSocket(server);
   server.listen(port, () => console.log(`Krikbuzz Live API listening on port ${port}`));
 } catch (error) {
-  console.error(`Server startup failed: ${classifyStartupError(error, startupStage)} error. Check the corresponding local configuration or MongoDB Atlas setting.`);
+  const codes = codesOf(error);
+  console.error(`Server startup failed: ${classifyStartupError(error, startupStage)} error${codes.length ? ` (${codes.join(', ')})` : ''}. Check the corresponding local configuration or MongoDB Atlas setting.`);
   process.exitCode = 1;
 }

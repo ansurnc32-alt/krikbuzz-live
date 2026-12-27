@@ -1,4 +1,4 @@
-const codesOf = (error) => {
+export const codesOf = (error) => {
   const codes = new Set();
   const visit = (value, depth = 0) => {
     if (!value || depth > 4 || typeof value !== 'object') return;
