@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import './arena.css';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const websocketBase = import.meta.env.VITE_WS_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
@@ -55,7 +56,7 @@ function scoreBowlers(balls) {
   return [...rows.values()];
 }
 
-function Brand() { return <a className="brand" href="#top" aria-label="Krikbuzz Live home"><span className="brand-mark" aria-hidden="true">K</span><span>krikbuzz<span className="brand-live">LIVE</span></span></a>; }
+function Brand({ variant = 'header' }) { return <a className={`brand brand-${variant}`} href="#top" aria-label="Krikbuzz Live home"><img className={`brand-logo brand-logo-${variant}`} src="/krikbuzz-logo-full.png" alt="Krikbuzz Live" /></a>; }
 
 function Header({ user, onAccount }) {
   return <header className="site-header"><div className="header-inner"><Brand /><div className="header-center"><span className="header-kicker">THE MATCH, IN REAL TIME</span></div><button className="account-button" onClick={onAccount} aria-label={user ? `Account: ${user.name}` : 'Sign in or create account'}><span className="avatar">{user?.name?.[0]?.toUpperCase() || '◎'}</span><span className="account-copy">{user ? <><b>{user.name}</b><small>{user.role}</small></> : <><b>Fan account</b><small>Sign in / Join</small></>}</span><span className="account-chevron" aria-hidden="true">⌄</span></button></div></header>;
@@ -66,18 +67,27 @@ function ConnectionBadge({ state }) {
   return <span className={`connection connection-${state}`}><i />{labels[state]}</span>;
 }
 
-function ScoreHero({ match, liveState, balls }) {
+function ScoreHero({ match, liveState, balls, isDemo }) {
   const teams = match.teams || [];
-  const recent = balls.slice(-6);
+  const positions = Array.from({ length: 6 }, (_, index) => balls.filter((ball) => ball.ball === index + 1).at(-1));
   const latest = balls.at(-1);
   return <section className="match-hero" aria-label="Current match score">
+    <div className="stadium-lights" aria-hidden="true"><i /><i /></div><div className="stadium-lines" aria-hidden="true" /><div className="pitch-glow" aria-hidden="true" />
     <div className="hero-topline"><div className="live-flag"><i />{match.status === 'live' ? 'LIVE MATCH' : String(match.status || 'MATCH').toUpperCase()}</div><div className="hero-top-right"><span className="series-label">KRICKBUZZ MATCH CENTRE</span><ConnectionBadge state={liveState} /></div></div>
-    <div className="match-title-row"><div><p className="eyebrow light">THE ACTION, BALL BY BALL</p><h1>{teams.length ? `${teams[0].name} <span>vs</span> ${teams[1].name}` : 'Match centre'}</h1><p className="match-subtitle">{match.currentInnings ? `Innings ${match.currentInnings}` : 'Match information'}<span className="title-dot">·</span>{latest ? `Latest delivery ${latest.over}.${latest.ball}` : 'Waiting for play to begin'}</p></div><div className="innings-chip">INNINGS <b>{match.currentInnings || 1}</b></div></div>
-    <div className="hero-score-row"><div className="score-block"><div className="score-number">{match.score ?? 0}<span>/</span>{match.wickets ?? 0}</div><div className="score-caption">CURRENT TOTAL</div></div><div className="score-divider" />
-      <div className="score-stat"><span>OVERS</span><b>{displayOvers(match.legalBalls || 0)}</b><small>legal deliveries</small></div><div className="score-stat"><span>RUN RATE</span><b>{Number(match.runRate || 0).toFixed(2)}</b><small>runs per over</small></div>
-      <div className="over-display"><span>RECENT BALLS</span><div className="over-balls">{recent.length ? recent.map((ball) => <span key={ball.seq} className={`ball-chip ${ballTone(ball)}`} title={`Over ${ball.over}, ball ${ball.ball}`}>{ball.wicket ? 'W' : ball.extraType ? (ball.extraType === 'wide' ? 'Wd' : ball.extraType === 'no-ball' ? 'Nb' : ballTotal(ball)) : ballTotal(ball)}</span>) : <span className="over-empty">— — — — — —</span>}</div></div>
+    {isDemo && <><div className="player-art player-left"><img src="/arena/demo-ari-cole.svg" alt="Ari Cole, fictional Harbor Hawks demo batter" /><span>ARI COLE <small>DEMO SQUAD · BATTER</small></span></div><div className="player-art player-right"><img src="/arena/demo-nia-hart.svg" alt="Nia Hart, fictional Valley Vipers demo bowler" /><span>NIA HART <small>DEMO SQUAD · BOWLER</small></span></div></>}
+    <div className="match-title-row"><div className="matchup"><div className="team-crest" aria-hidden="true">{teams[0]?.shortName?.slice(0, 3) || 'T1'}</div><div><p className="eyebrow light">{isDemo ? 'FICTIONAL DEMO MATCH' : 'LIVE CRICKET'}</p><h1>{teams.length ? <>{teams[0].name} <span>vs</span> {teams[1].name}</> : 'Match centre'}</h1><p className="match-subtitle">{match.currentInnings ? `Innings ${match.currentInnings}` : 'Match information'}<span className="title-dot">·</span>{latest ? `Latest delivery ${latest.over}.{latest.ball}` : 'Waiting for play to begin'}</p></div><div className="team-crest away" aria-hidden="true">{teams[1]?.shortName?.slice(0, 3) || 'T2'}</div></div><div className="innings-chip">INNINGS <b>{match.currentInnings || 1}</b></div></div>
+    <div className="broadcast-score"><div className="broadcast-team"><span>{teams[0]?.shortName || '—'}</span><small>{teams[0]?.name || 'Batting side'}</small></div><div className="score-block"><div className="score-number">{match.score ?? 0}<span>/</span>{match.wickets ?? 0}</div><div className="score-caption">RUNS / WICKETS</div></div><div className="broadcast-team away"><span>{teams[1]?.shortName || '—'}</span><small>{teams[1]?.name || 'Bowling side'}</small></div></div>
+    <div className="hero-score-row"><div className="score-stat"><span>OVERS</span><b>{displayOvers(match.legalBalls || 0)}</b><small>legal deliveries</small></div><div className="score-stat"><span>RUN RATE</span><b>{Number(match.runRate || 0).toFixed(2)}</b><small>runs per over</small></div><div className="score-stat partnership"><span>PARTNERSHIP</span><b>—</b><small>not provided by match data</small></div>
+      <div className="over-display"><div className="over-label"><span>OVER PROGRESSION</span><b>{latest ? `OVER ${latest.over + 1}` : 'CURRENT OVER'}</b></div><div className="over-balls">{positions.map((ball, index) => <span key={index} className={`ball-chip ${ball ? ballTone(ball) : 'unbowled'}`} title={ball ? `Over ${ball.over + 1}, delivery ${index + 1}` : `Delivery ${index + 1} not bowled`}>{ball ? ball.wicket ? 'W' : ball.extraType ? (ball.extraType === 'wide' ? 'Wd' : ball.extraType === 'no-ball' ? 'Nb' : ballTotal(ball)) : ballTotal(ball) : index + 1}</span>)}</div></div>
     </div>
   </section>;
+}
+
+function LoadingStage({ label = 'Loading match data' }) {
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  useEffect(() => { const query = window.matchMedia?.('(prefers-reduced-motion: reduce)'); if (!query) return undefined; const update = () => setReducedMotion(query.matches); query.addEventListener?.('change', update); return () => query.removeEventListener?.('change', update); }, []);
+  return <section className="arena-loader" role="status" aria-live="polite"><div className="loader-video-wrap">{!videoFailed ? <video className="loader-video" src="/arena/krikbuzz-loader.mp4" muted playsInline loop autoPlay={!reducedMotion} preload="metadata" aria-hidden="true" onLoadedData={(event) => { if (reducedMotion) event.currentTarget.pause(); }} onError={() => setVideoFailed(true)} /> : <span className="loader-static-mark" aria-hidden="true">K</span>}</div><span className="loader-brand">KRiKBUZZ <b>LIVE</b></span><span className="loader-status">{label}</span></section>;
 }
 
 function MatchPicker({ matches, value, onChange }) {
@@ -141,11 +151,11 @@ function AuthDialog({ open, onClose, onAuth, busy, error }) {
   const [mode, setMode] = useState('login'); const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   useEffect(() => { if (!open) return undefined; const closeOnEscape = (event) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', closeOnEscape); return () => window.removeEventListener('keydown', closeOnEscape); }, [open, onClose]);
   if (!open) return null;
-  return <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-heading"><button className="dialog-close" onClick={onClose} aria-label="Close sign in dialog">×</button><span className="panel-index">YOUR PLACE IN THE STANDS</span><h2 id="auth-heading">{mode === 'login' ? 'Welcome back.' : 'Join the match.'}</h2><p className="dialog-lede">Fan predictions and match chat start with your account.</p><div className="auth-switch"><button className={mode === 'login' ? 'selected' : ''} onClick={() => setMode('login')}>Sign in</button><button className={mode === 'signup' ? 'selected' : ''} onClick={() => setMode('signup')}>Create account</button></div><form className="auth-form" onSubmit={(event) => { event.preventDefault(); onAuth({ mode, name, email, password }); }}>
+  return <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-heading"><button className="dialog-close" onClick={onClose} aria-label="Close sign in dialog">×</button><div className="auth-brand"><img className="brand-logo brand-logo-auth" src="/krikbuzz-logo-full.png" alt="Krikbuzz Live" /></div><span className="panel-index">YOUR PLACE IN THE STANDS</span><h2 id="auth-heading">{mode === 'login' ? 'Welcome back.' : 'Join the match.'}</h2><p className="dialog-lede">Fan predictions and match chat start with your account.</p><div className="auth-switch"><button className={mode === 'login' ? 'selected' : ''} onClick={() => setMode('login')}>Sign in</button><button className={mode === 'signup' ? 'selected' : ''} onClick={() => setMode('signup')}>Create account</button></div><form className="auth-form" onSubmit={(event) => { event.preventDefault(); onAuth({ mode, name, email, password }); }}>
     {mode === 'signup' && <label>Name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} /></label>}<label>Email<input autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input autoComplete={mode === 'login' ? 'current-password' : 'new-password'} type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required /></label><button className="primary-button" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create Fan account'}<span aria-hidden="true">↗</span></button>{error && <p className="form-feedback error" role="alert">{error}</p>}</form><small className="role-note">Public registration creates a Fan account. Admin access is assigned by an operator.</small></section></div>;
 }
 
-function StateBox({ title, detail, loading = false, compact = false }) { return <div className={`state-box ${compact ? 'compact' : ''}`}>{loading && <span className="loader" aria-hidden="true" />}<b>{title}</b>{detail && <p>{detail}</p>}</div>; }
+function StateBox({ title, detail, loading = false, compact = false }) { return <div className={`state-box ${compact ? 'compact' : ''}`}>{loading && <div className="loading-brand"><img className="brand-logo brand-logo-loading" src="/krikbuzz-logo-full.png" alt="Krikbuzz Live" /><span className="loader" aria-hidden="true" /></div>}<b>{title}</b>{detail && <p>{detail}</p>}</div>; }
 
 function App() {
   const [matches, setMatches] = useState([]); const [matchId, setMatchId] = useState('demo'); const [match, setMatch] = useState(null);
@@ -154,6 +164,7 @@ function App() {
   const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem('krikbuzz-user') || 'null'); } catch { return null; } });
   const [view, setView] = useState('commentary'); const [loading, setLoading] = useState(true); const [matchError, setMatchError] = useState(''); const [leaderboardError, setLeaderboardError] = useState('');
   const [liveState, setLiveState] = useState('connecting'); const [authOpen, setAuthOpen] = useState(false); const [authBusy, setAuthBusy] = useState(false); const [authError, setAuthError] = useState('');
+  const [simulatorFeedback, setSimulatorFeedback] = useState(''); const [simulatorBusy, setSimulatorBusy] = useState(false); const [simulatorStatus, setSimulatorStatus] = useState('unknown');
   const [prediction, setPrediction] = useState(null); const [predictionBusy, setPredictionBusy] = useState(false); const [predictionFeedback, setPredictionFeedback] = useState('');
   const [chatText, setChatText] = useState(''); const [chatBusy, setChatBusy] = useState(false); const [chatFeedback, setChatFeedback] = useState(null);
   const [question, setQuestion] = useState(''); const [answer, setAnswer] = useState(''); const [askError, setAskError] = useState(''); const [askBusy, setAskBusy] = useState(false);
@@ -235,6 +246,12 @@ function App() {
     catch (error) { setAskError(error.message); }
     finally { setAskBusy(false); }
   };
+  const controlSimulator = async (action) => {
+    setSimulatorBusy(true); setSimulatorFeedback('');
+    try { const result = await api(`/matches/demo/simulate${action === 'stop' ? '/stop' : ''}`, { method: 'POST' }); setSimulatorStatus(result.status); setSimulatorFeedback(action === 'stop' ? 'Simulator stopped.' : 'Simulator running. Deliveries are saved and broadcast as they are processed.'); await loadMatch(true); }
+    catch (error) { setSimulatorFeedback(error.message); }
+    finally { setSimulatorBusy(false); }
+  };
 
   const chooseMatch = (id) => { setMatchId(id); setView('commentary'); };
   const renderPanel = () => {
@@ -247,12 +264,13 @@ function App() {
 
   return <div className="app-shell" id="top"><Header user={user} onAccount={() => user ? signOut() : setAuthOpen(true)} /><main className="page-shell">
     <div className="masthead"><div><div className="masthead-eyebrow"><span /> REAL-TIME CRICKET, IN FULL</div><h1>Midnight <em>Arena</em></h1><p>Every delivery has a story. Stay for all of it.</p></div><MatchPicker matches={matches} value={matchId} onChange={chooseMatch} /></div>
-    {match ? <ScoreHero match={match} liveState={liveState} balls={latestOverBalls} /> : <section className="match-unavailable"><span className="unavailable-icon">!</span><div><b>{loading ? 'Connecting to the match centre' : 'Match data unavailable'}</b><p>{loading ? 'Checking the live score service and saved match data.' : matchError || 'No match data is available. Check the service connection or seed the demo match.'}</p></div><button onClick={() => loadMatch()}>Retry</button></section>}
+    {loading ? <LoadingStage label="Connecting to match data" /> : match ? <ScoreHero match={match} liveState={liveState} balls={latestOverBalls} isDemo={matchId === 'demo'} /> : <section className="match-unavailable"><span className="unavailable-icon">!</span><div><b>Match data unavailable</b><p>{matchError || 'No match data is available. Check the service connection or seed the demo match.'}</p></div><button onClick={() => loadMatch()}>Retry</button></section>}
+    {user?.role === 'Admin' && matchId === 'demo' && <section className="admin-simulator" aria-label="Admin simulator controls"><div><b>DEMO SIMULATOR</b><span>Status: {simulatorStatus}</span></div><button disabled={simulatorBusy} onClick={() => controlSimulator('start')}>{simulatorBusy ? 'Working…' : 'Start simulator'}</button><button disabled={simulatorBusy} onClick={() => controlSimulator('stop')}>Stop simulator</button>{simulatorFeedback && <p role="status">{simulatorFeedback}</p>}</section>}
     <SectionNav active={view} onChange={setView} />
     <div className="content-grid"><div className="main-column">{renderPanel()}</div><aside className="right-rail"><AskPanel question={question} setQuestion={setQuestion} answer={answer} busy={askBusy} error={askError} onAsk={submitQuestion} />
       <section className="rail-card account-card"><span className="panel-index">YOUR MATCH ACCESS</span>{user ? <><h3>In the stands.</h3><p>Signed in as <b>{user.name}</b>. Your account role is <b>{user.role}</b>.</p><button className="rail-link" onClick={signOut}>Sign out <span>↗</span></button></> : <><h3>Bring your voice.</h3><p>Join the live chat and put your cricket instincts on the leaderboard.</p><button className="rail-link" onClick={() => setAuthOpen(true)}>Fan sign in <span>↗</span></button></>}</section>
       <section className="rail-card legend-card"><span className="panel-index">THE BALL MARKERS</span><div><i className="legend-dot boundary" /> Boundary</div><div><i className="legend-dot wicket" /> Wicket</div><div><i className="legend-dot extra" /> Extra</div></section>
-    </aside></div><footer className="site-footer"><Brand /><p>Built around the moments between the numbers.</p><span>LIVE MATCH CENTRE <i /></span></footer>
+    </aside></div><footer className="site-footer"><Brand variant="footer" /><p>Built around the moments between the numbers.</p><span>LIVE MATCH CENTRE <i /></span></footer>
   </main><AuthDialog open={authOpen} onClose={() => { setAuthOpen(false); setAuthError(''); }} onAuth={handleAuth} busy={authBusy} error={authError} /></div>;
 }
 

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --env-file=../.env --watch src/index.js",
     "start": "node --env-file=../.env src/index.js",
+    "bootstrap:admin": "node --env-file=../.env src/bootstrapAdmin.js",
     "test": "node --test"
   },
   "dependencies": {

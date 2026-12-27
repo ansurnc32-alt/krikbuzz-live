@@ -28,7 +28,7 @@ export async function startSimulator(matchId = 'demo') {
   let match = await Match.findById(matchId);
   if (!match && matchId === 'demo') {
     match = await Match.findOneAndUpdate({ _id: 'demo' }, { $setOnInsert: {
-      teams: [{ name: 'Harbor Hawks', shortName: 'HH' }, { name: 'Valley Vipers', shortName: 'VV' }], status: 'scheduled',
+      teams: [{ name: 'India', shortName: 'IND' }, { name: 'Australia', shortName: 'AUS' }], status: 'scheduled',
     } }, { upsert: true, new: true, setDefaultsOnInsert: true });
   }
   if (!match) throw Object.assign(new Error('Match not found'), { status: 404 });
@@ -54,3 +54,12 @@ export async function startSimulator(matchId = 'demo') {
 }
 
 export function simulatorRunning(matchId) { return loops.has(matchId); }
+
+export function stopSimulator(matchId = 'demo') {
+  const state = loops.get(matchId);
+  if (!state) return false;
+  state.stopped = true;
+  clearTimeout(state.timer);
+  loops.delete(matchId);
+  return true;
+}

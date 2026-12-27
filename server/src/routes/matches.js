@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import Match from '../models/Match.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { startSimulator, simulatorRunning } from '../services/simulator.js';
+import { startSimulator, stopSimulator, simulatorRunning } from '../services/simulator.js';
 import Prediction from '../models/Prediction.js';
 import User from '../models/User.js';
 import { validatePrediction, isOverLocked, leaderboardFor } from '../services/predictions.js';
@@ -24,6 +24,10 @@ router.post('/:id/simulate', authenticate, requireRole('Admin'), asyncRoute(asyn
   const started = await startSimulator(request.params.id);
   return response.status(started ? 202 : 200).json({ status: simulatorRunning(request.params.id) ? 'running' : 'stopped' });
 }));
+router.post('/:id/simulate/stop', authenticate, requireRole('Admin'), (request, response) => {
+  const stopped = stopSimulator(request.params.id);
+  return response.json({ status: simulatorRunning(request.params.id) ? 'running' : 'stopped', stopped });
+});
 router.post('/:id/predictions', authenticate, requireRole('Fan'), asyncRoute(async (request, response) => {
   const { innings, over, bucket } = request.body ?? {};
   if (!validatePrediction({ innings, over, bucket })) return response.status(400).json({ error: 'Invalid prediction' });

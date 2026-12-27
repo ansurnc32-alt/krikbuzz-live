@@ -9,8 +9,8 @@ try {
   await Match.updateOne({ _id: 'demo' }, {
     $setOnInsert: {
       teams: [
-        { name: 'Harbor Hawks', shortName: 'HH' },
-        { name: 'Valley Vipers', shortName: 'VV' },
+        { name: 'India', shortName: 'IND' },
+        { name: 'Australia', shortName: 'AUS' },
       ],
       status: 'scheduled',
       innings: [],
