@@ -68,17 +68,54 @@ function ConnectionBadge({ state }) {
   return <span className={`connection connection-${state}`}><i />{labels[state]}</span>;
 }
 
-function ScoreHero({ match, liveState, balls, isDemo }) {
+function SpotlightPortrait({ name, roleLabel, teamShort, imageUrl, accent }) {
+  if (imageUrl) return <img className="hero-spotlight-img" src={imageUrl} alt={`${name} (${roleLabel})`} />;
+  return <svg className="hero-spotlight-placeholder" viewBox="0 0 160 152" aria-hidden="true">
+    <defs>
+      <radialGradient id={`sp-${roleLabel}`} cx="50%" cy="35%" r="65%">
+        <stop offset="0%" stopColor={accent} stopOpacity="0.22" />
+        <stop offset="100%" stopColor="#0d1829" stopOpacity="0.95" />
+      </radialGradient>
+    </defs>
+    <rect width="160" height="152" fill={`url(#sp-${roleLabel})`} />
+    <path d="M36 152C40 116 56 102 80 102C104 102 120 116 124 152Z" fill="#172940" stroke={accent} strokeOpacity="0.45" strokeWidth="1.5" />
+    <circle cx="80" cy="64" r="24" fill="#1d324d" stroke={accent} strokeOpacity="0.45" strokeWidth="1.5" />
+    <text x="80" y="138" textAnchor="middle" fill={accent} fontSize="10" fontWeight="800" fontFamily="sans-serif" opacity="0.75">{teamShort || 'XI'}</text>
+  </svg>;
+}
+
+function findPlayerMeta(teams, playerName) {
+  if (!playerName) return null;
+  const target = playerName.trim().toLowerCase();
+  for (const team of teams) {
+    const list = team?.playingXI || team?.players || [];
+    const found = list.find((p) => (typeof p === 'string' ? p : p?.name)?.trim().toLowerCase() === target);
+    if (found) return typeof found === 'string' ? { name: found, team: team.name, imageUrl: '' } : { ...found, team: found.team || team.name };
+  }
+  return null;
+}
+
+function ScoreHero({ match, liveState, balls }) {
   const teams = match.teams || [];
   const positions = Array.from({ length: 6 }, (_, index) => balls.filter((ball) => ball.ball === index + 1).at(-1));
   const latest = balls.at(-1);
+  const homeLogo = teams[0]?.logoUrl || teams[0]?.logo || '';
+  const awayLogo = teams[1]?.logoUrl || teams[1]?.logo || '';
+  const battingInnings = match.innings?.find((inn) => inn.number === (match.currentInnings || 1));
+  const battingTeam = teams.find((t) => t.name === battingInnings?.battingTeam) || teams[0];
+  const bowlingTeam = teams.find((t) => t.name !== battingTeam?.name) || teams[1];
+  const strikerName = latest?.batter || match.currentBatter || '';
+  const bowlerName = latest?.bowler || match.currentBowler || '';
+  const strikerMeta = findPlayerMeta(teams, strikerName);
+  const bowlerMeta = findPlayerMeta(teams, bowlerName);
+
   return <section className="match-hero" aria-label="Current match score">
     <div className="hero-topline"><div className="live-flag"><i />{match.status === 'live' ? 'LIVE MATCH' : String(match.status || 'MATCH').toUpperCase()}</div><div className="hero-top-right"><span className="series-label">KRICKBUZZ MATCH CENTRE</span><ConnectionBadge state={liveState} /></div></div>
-    <header className="hero-top-zone"><div><p className="eyebrow light">{isDemo ? 'FICTIONAL DEMO MATCH' : 'LIVE CRICKET'}</p><h1>{teams.length ? <>{teams[0].name} <span>vs</span> {teams[1].name}</> : 'Match centre'}</h1><p className="match-subtitle">{match.currentInnings ? `Innings ${match.currentInnings}` : 'Match information'}<i>·</i>{latest ? `Latest delivery ${latest.over}.${latest.ball}` : 'Waiting for play to begin'}</p></div><div className="innings-chip">INNINGS <b>{match.currentInnings || 1}</b></div></header>
+    <header className="hero-top-zone"><div><p className="eyebrow light">{match.status === 'live' ? 'LIVE CRICKET' : 'MATCH CENTRE'}</p><h1>{teams.length ? <>{teams[0].name} <span>vs</span> {teams[1].name}</> : 'Match centre'}</h1><p className="match-subtitle">{match.currentInnings ? `Innings ${match.currentInnings}` : 'Match information'}<i>·</i>{latest ? `Latest delivery ${latest.over}.${latest.ball}` : 'Waiting for play to begin'}</p></div><div className="innings-chip">INNINGS <b>{match.currentInnings || 1}</b></div></header>
     <div className="hero-middle-zone">
       <div className="hero-team hero-team-home">
         <div className="hero-team-visual">
-          {teams[0]?.logo && <img className="hero-team-logo" src={teams[0].logo} alt={`${teams[0].name} crest`} />}
+          {homeLogo && <img className="hero-team-logo" src={homeLogo} alt={`${teams[0]?.name || 'Home'} crest`} />}
           <span className="hero-team-code">{teams[0]?.shortName || '—'}</span>
         </div>
         <b>{teams[0]?.name || 'Team one'}</b>
@@ -90,7 +127,7 @@ function ScoreHero({ match, liveState, balls, isDemo }) {
       <div className="hero-team hero-team-away">
         <div className="hero-team-visual">
           <span className="hero-team-code">{teams[1]?.shortName || '—'}</span>
-          {teams[1]?.logo && <img className="hero-team-logo" src={teams[1].logo} alt={`${teams[1].name} crest`} />}
+          {awayLogo && <img className="hero-team-logo" src={awayLogo} alt={`${teams[1]?.name || 'Away'} crest`} />}
         </div>
         <b>{teams[1]?.name || 'Team two'}</b>
       </div>
@@ -106,6 +143,14 @@ function ScoreHero({ match, liveState, balls, isDemo }) {
         </div>
       </div>
     </div>
+    <article className="hero-player-card hero-player-card-left" aria-label="Current striker">
+      <div className="hero-player-art"><SpotlightPortrait name={strikerName || 'Player not announced'} roleLabel="STRIKER" teamShort={battingTeam?.shortName} imageUrl={strikerMeta?.imageUrl} accent="#c6f36b" /></div>
+      <div className="hero-player-info"><b>{strikerName || 'Player not announced'}</b><span className="hero-role">STRIKER</span><small>{strikerMeta?.team || battingTeam?.name || 'Awaiting team sheet'}</small></div>
+    </article>
+    <article className="hero-player-card hero-player-card-right" aria-label="Current bowler">
+      <div className="hero-player-art"><SpotlightPortrait name={bowlerName || 'Player not announced'} roleLabel="BOWLER" teamShort={bowlingTeam?.shortName} imageUrl={bowlerMeta?.imageUrl} accent="#36b8f4" /></div>
+      <div className="hero-player-info"><b>{bowlerName || 'Player not announced'}</b><span className="hero-role bowler-role">BOWLER</span><small>{bowlerMeta?.team || bowlingTeam?.name || 'Awaiting team sheet'}</small></div>
+    </article>
   </section>;
 }
 function LoadingStage({ label = 'Preparing your match...' }) {
@@ -235,7 +280,7 @@ function teamTheme(team, index) {
   return {
     name: team?.name || `Team ${index + 1}`,
     shortName: short,
-    logo: team?.logo || '',
+    logo: team?.logoUrl || team?.logo || '',
     ...palette,
   };
 }
@@ -249,6 +294,8 @@ function resolvePlayingXI(match, team, index) {
     return {
       name: player.name,
       role,
+      imageUrl: player.imageUrl || '',
+      team: player.team || team?.name || '',
       isCaptain: Boolean(player.isCaptain || player.captain),
       isKeeper: Boolean(player.isKeeper || player.wicketkeeper || /keeper|wk/i.test(role)),
     };
@@ -314,10 +361,10 @@ function PlayingXIPanel({ match }) {
     <div className="xi-grid" role="tabpanel" aria-label={`${theme.name} Playing XI`}>
       {players.length ? players.map((player, idx) => <article key={`${theme.shortName}-${idx}-${player.name}`} className="xi-card" style={{ '--xi-accent': theme.accent }}>
         <span className="xi-num">{String(idx + 1).padStart(2, '0')}</span>
-        <PlayerAvatar name={player.name} role={player.role} theme={theme} index={idx} />
+        {player.imageUrl ? <img className="xi-avatar" src={player.imageUrl} alt={player.name} width="56" height="56" /> : <PlayerAvatar name={player.name} role={player.role} theme={theme} index={idx} />}
         <div className="xi-info">
           <div className="xi-name-row"><b>{player.name}</b>{player.isCaptain && <span className="xi-badge xi-badge-c" title="Captain">C</span>}{player.isKeeper && <span className="xi-badge xi-badge-wk" title="Wicketkeeper">WK</span>}</div>
-          <span className="xi-role">{player.role}</span>
+          <span className="xi-role">{player.role}{player.team ? ` · ${player.team}` : ''}</span>
         </div>
       </article>) : <StateBox title="Playing XI unavailable" detail={`No player roster is stored for ${theme.name}.`} />}
     </div>
@@ -504,7 +551,7 @@ function App() {
 
   return <div className="app-shell" id="top">{loading && <LoadingStage label="Preparing your match..." />}<Header user={user} onAccount={() => user ? signOut() : setAuthOpen(true)} /><main className="page-shell">
     <div className="masthead"><div><div className="masthead-eyebrow"><span /> REAL-TIME CRICKET, IN FULL</div><h1>Midnight <em>Arena</em></h1><p>Every delivery has a story. Stay for all of it.</p></div><MatchPicker matches={matches} value={matchId} onChange={chooseMatch} /></div>
-    {match ? <ScoreHero match={match} liveState={liveState} balls={latestOverBalls} isDemo={matchId === 'demo'} /> : !loading ? <section className="match-unavailable"><span className="unavailable-icon">!</span><div><b>Match data unavailable</b><p>{matchError || 'No match data is available. Check the service connection or seed the demo match.'}</p></div><button onClick={() => loadMatch()}>Retry</button></section> : null}
+    {match ? <ScoreHero match={match} liveState={liveState} balls={latestOverBalls} /> : !loading ? <section className="match-unavailable"><span className="unavailable-icon">!</span><div><b>Match data unavailable</b><p>{matchError || 'No match data is available. Check the service connection or seed the demo match.'}</p></div><button onClick={() => loadMatch()}>Retry</button></section> : null}
     {user?.role === 'Admin' && matchId === 'demo' && <section className="admin-simulator" aria-label="Admin simulator controls"><div><b>DEMO SIMULATOR</b><span>Status: {simulatorStatus}</span></div><button disabled={simulatorBusy} onClick={() => controlSimulator('start')}>{simulatorBusy ? 'Working…' : 'Start simulator'}</button><button disabled={simulatorBusy} onClick={() => controlSimulator('stop')}>Stop simulator</button>{simulatorFeedback && <p role="status">{simulatorFeedback}</p>}</section>}
     <SectionNav active={view} onChange={setView} />
     <div className="content-grid"><div className="main-column">{renderPanel()}</div><aside className="right-rail"><AskPanel question={question} setQuestion={setQuestion} answer={answer} busy={askBusy} error={askError} onAsk={submitQuestion} onQuickAsk={quickAsk} />

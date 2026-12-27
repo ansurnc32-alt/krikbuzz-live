@@ -42,9 +42,7 @@
 .hero-player-card-left{left:16px}
 .hero-player-card-right{right:16px;border-left:1px solid rgba(169,189,209,.24);border-right:2px solid var(--sky);text-align:right}
 .hero-player-art{position:relative;width:100%;height:152px;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,rgba(54,90,122,.42),rgba(13,24,41,.9))}
-.hero-player-art img{display:block;width:200%;height:100%;max-width:none;object-fit:cover}
-.hero-player-art-left img{width:205%;object-position:left top}
-.hero-player-art-right img{width:218%;margin-left:-116%;object-position:right top}
+.hero-spotlight-img,.hero-spotlight-placeholder{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
 .hero-player-info{display:grid;justify-items:start;gap:3px;padding:8px 10px 9px;background:rgba(12,22,36,.95);border-top:1px solid rgba(255,255,255,.08)}
 .hero-player-card-right .hero-player-info{justify-items:end}
 .hero-player-info b{font-size:13px;font-weight:800;line-height:1.15;color:#fff}

@@ -11,6 +11,7 @@ import { generateCommentary } from '../src/services/commentary.js';
 import { answerFromMatchData } from '../src/services/askMatch.js';
 import { signToken, verifyToken } from '../src/middleware/auth.js';
 import { classifyStartupError, validateMongoUri } from '../src/config/startupDiagnostics.js';
+import Match from '../src/models/Match.js';
 
 test('scores legal runs and legal balls while wides do not advance the innings', () => {
   const initial = { score: 10, wickets: 1, legalBalls: 5 };
@@ -126,4 +127,22 @@ test('startup diagnostics classify safe MongoDB configuration and network errors
   assert.equal(classifyStartupError({ name: 'MongoNetworkError', cause: { code: 'ENOTFOUND' } }), 'DNS');
   assert.doesNotThrow(() => validateMongoUri('mongodb+srv://user:password@example.mongodb.net/db'));
   assert.throws(() => validateMongoUri('not-a-mongodb-uri'));
+});
+
+test('Match schema stores persistent team logos, playingXI rosters and current striker/bowler', () => {
+  const doc = new Match({
+    _id: 'schema-check',
+    teams: [
+      { name: 'Harbor Hawks', shortName: 'HH', logoUrl: '/arena/harbor-hawks.png', playingXI: [{ name: 'Ari Cole', role: 'Batter', team: 'Harbor Hawks', isCaptain: true }] },
+      { name: 'Valley Vipers', shortName: 'VV', logoUrl: '/arena/valley-vipers.png', playingXI: [{ name: 'Nia Hart', role: 'Bowler', team: 'Valley Vipers', isCaptain: true }] },
+    ],
+    currentBatter: 'Ari Cole',
+    currentBowler: 'Nia Hart',
+  });
+  assert.equal(doc.validateSync(), undefined);
+  assert.equal(doc.teams[0].playingXI[0].name, 'Ari Cole');
+  assert.equal(doc.teams[0].playingXI[0].isCaptain, true);
+  assert.equal(doc.teams[1].logoUrl, '/arena/valley-vipers.png');
+  assert.equal(doc.currentBatter, 'Ari Cole');
+  assert.equal(doc.currentBowler, 'Nia Hart');
 });

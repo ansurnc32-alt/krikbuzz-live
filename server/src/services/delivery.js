@@ -23,7 +23,15 @@ async function persistDelivery(matchId, input) {
     timestamp: new Date(),
   });
   await Match.updateOne({ _id: matchId }, {
-    $set: { score: scored.score, wickets: scored.wickets, legalBalls: scored.legalBalls, runRate: scored.runRate, status: 'live' },
+    $set: {
+      score: scored.score,
+      wickets: scored.wickets,
+      legalBalls: scored.legalBalls,
+      runRate: scored.runRate,
+      status: 'live',
+      currentBatter: input.batter || '',
+      currentBowler: input.bowler || '',
+    },
     $inc: { [`innings.${Math.max((match.currentInnings ?? 1) - 1, 0)}.runs`]: scored.totalRuns, [`innings.${Math.max((match.currentInnings ?? 1) - 1, 0)}.legalBalls`]: Number(scored.legal), [`innings.${Math.max((match.currentInnings ?? 1) - 1, 0)}.wickets`]: Number(Boolean(input.wicket)) },
   });
   const result = ball.toObject();
