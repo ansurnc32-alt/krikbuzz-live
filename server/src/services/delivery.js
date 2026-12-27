@@ -29,7 +29,7 @@ async function persistDelivery(matchId, input) {
       wickets: scored.wickets,
       legalBalls: scored.legalBalls,
       runRate: scored.runRate,
-      status: 'live',
+      status: scored.completed ? 'completed' : 'live',
       currentBatter: input.batter || '',
       currentBowler: input.bowler || '',
     },

@@ -13,6 +13,7 @@ import { signToken, verifyToken } from '../src/middleware/auth.js';
 import { classifyStartupError, validateMongoUri } from '../src/config/startupDiagnostics.js';
 import Match from '../src/models/Match.js';
 import { getOrGenerateInningsSummary, summarizeInningsFacts } from '../src/services/inningsSummary.js';
+import { startSimulator, stopSimulator, simulatorRunning } from '../src/services/simulator.js';
 
 test('scores legal runs and legal balls while wides do not advance the innings', () => {
   const initial = { score: 10, wickets: 1, legalBalls: 5 };
@@ -216,4 +217,35 @@ test('innings summary grounds facts, caches highlights, invalidates on new ball,
     }),
     (err) => err.status === 503,
   );
+});
+
+test('enforces 10-wicket limit, completes innings, and computes partial-over run rate', () => {
+  const ninth = { score: 85, wickets: 9, legalBalls: 7, status: 'live' };
+  const tenthWicket = scoreDelivery({ runs: 0, extras: 0, wicket: true, legal: true }, ninth);
+  assert.equal(tenthWicket.wickets, 10);
+  assert.equal(tenthWicket.completed, true);
+  assert.equal(tenthWicket.legalBalls, 8);
+  assert.equal(tenthWicket.runRate, Number((85 / (8 / 6)).toFixed(2)));
+
+  assert.throws(
+    () => scoreDelivery({ runs: 1, extras: 0, wicket: false, legal: true }, { score: 85, wickets: 10, legalBalls: 8, status: 'completed' }),
+    (err) => err.status === 409,
+  );
+  assert.throws(
+    () => scoreDelivery({ runs: 4, extras: 0, wicket: false, legal: true }, { score: 85, wickets: 10, legalBalls: 8, status: 'live' }),
+    (err) => err.status === 409,
+  );
+});
+
+test('simulator refuses to start when innings already completed and cleans up loop state', async () => {
+  const originalFindById = Match.findById;
+  Match.findById = async () => ({ _id: 'done-match', status: 'completed', wickets: 10, teams: [{ name: 'A' }, { name: 'B' }], innings: [] });
+  try {
+    const started = await startSimulator('done-match');
+    assert.equal(started, false);
+    assert.equal(simulatorRunning('done-match'), false);
+  } finally {
+    Match.findById = originalFindById;
+    stopSimulator('done-match');
+  }
 });

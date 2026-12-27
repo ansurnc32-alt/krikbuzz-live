@@ -70,6 +70,10 @@ function ConnectionBadge({ state }) {
 
 function SpotlightPortrait({ name, roleLabel, teamShort, imageUrl, accent }) {
   if (imageUrl) return <img className="hero-spotlight-img" src={imageUrl} alt={`${name} (${roleLabel})`} />;
+  if (name && name !== 'Player not announced') {
+    const theme = { shortName: teamShort || 'XI', accent, jersey: '#162b42', trim: accent };
+    return <div className="hero-spotlight-avatar"><PlayerAvatar name={name} role={roleLabel} theme={theme} index={roleLabel === 'BOWLER' ? 7 : 1} /></div>;
+  }
   return <svg className="hero-spotlight-placeholder" viewBox="0 0 160 152" aria-hidden="true">
     <defs>
       <radialGradient id={`sp-${roleLabel}`} cx="50%" cy="35%" r="65%">
@@ -211,9 +215,13 @@ function MatchMomentum({ balls }) {
 
 function CommentaryPanel({ balls, loading, error, liveState }) {
   const recent = [...balls].reverse();
+  const timelineRef = useRef(null);
+  useEffect(() => {
+    if (timelineRef.current) timelineRef.current.scrollTop = 0;
+  }, [recent.length]);
   return <section className="panel" aria-labelledby="commentary-heading"><div className="panel-head"><div><span className="panel-index">01 / LIVE FEED</span><h2 id="commentary-heading">Ball by ball</h2></div><span className="panel-note">Newest first</span></div>
     {!error && <MatchMomentum balls={balls} />}
-    {error ? <StateBox title="Commentary unavailable" detail={error} /> : loading ? <StateBox title="Loading the feed" detail="Fetching saved deliveries from the match." loading /> : recent.length ? <div className="delivery-timeline">{recent.map((ball, index) => {
+    {error ? <StateBox title="Commentary unavailable" detail={error} /> : loading ? <StateBox title="Loading the feed" detail="Fetching saved deliveries from the match." loading /> : recent.length ? <div ref={timelineRef} className="delivery-timeline">{recent.map((ball, index) => {
       const tone = ballTone(ball);
       const total = ballTotal(ball);
       const tag = ball.extraType ? `${ball.extraType}${ball.extras ? ` · +${ball.extras} extra${ball.extras === 1 ? '' : 's'}` : ''}` : ball.wicket ? (ball.wicketType || 'Wicket') : total >= 4 ? (total === 6 ? 'Maximum' : 'Boundary') : 'Delivery';
@@ -523,7 +531,22 @@ function App() {
         if (item.type === 'ball') {
           lastSeq.current = Math.max(lastSeq.current, Number(item.seq) || 0);
           setBalls((old) => old.some((ball) => ball.seq === item.seq) ? old : [...old, item].sort((a, b) => a.seq - b.seq));
-          setMatch((old) => old ? { ...old, score: (old.score || 0) + ballTotal(item), wickets: (old.wickets || 0) + Number(Boolean(item.wicket)), legalBalls: (old.legalBalls || 0) + Number(Boolean(item.legal)), runRate: (old.legalBalls + Number(Boolean(item.legal))) ? Number((((old.score || 0) + ballTotal(item)) / ((old.legalBalls + Number(Boolean(item.legal))) / 6)).toFixed(2)) : 0, status: 'live' } : old);
+          setMatch((old) => {
+            if (!old) return old;
+            const nextScore = (old.score || 0) + ballTotal(item);
+            const nextWickets = Math.min(10, (old.wickets || 0) + Number(Boolean(item.wicket)));
+            const nextLegal = (old.legalBalls || 0) + Number(Boolean(item.legal));
+            return {
+              ...old,
+              score: nextScore,
+              wickets: nextWickets,
+              legalBalls: nextLegal,
+              runRate: nextLegal ? Number((nextScore / (nextLegal / 6)).toFixed(2)) : 0,
+              status: nextWickets >= 10 ? 'completed' : 'live',
+              currentBatter: item.batter || old.currentBatter,
+              currentBowler: item.bowler || old.currentBowler,
+            };
+          });
         } else if (item.type === 'commentary') setBalls((old) => old.map((ball) => ball.seq === item.seq ? { ...ball, commentary: item.commentary } : ball));
         else if (item.type === 'chat' && item.message) setMessages((old) => old.some((message) => message._id === item.message._id) ? old : [...old, item.message].slice(-80));
       };
@@ -570,11 +593,32 @@ function App() {
   };
   const submitQuestion = async (event) => { event.preventDefault(); await runAsk(question); };
   const quickAsk = async (preset) => { setQuestion(preset); await runAsk(preset); };
+  useEffect(() => {
+    if (match?.simulatorStatus) setSimulatorStatus(match.simulatorStatus);
+    else if (match && (match.status === 'completed' || (match.wickets ?? 0) >= 10)) setSimulatorStatus('completed');
+  }, [match]);
   const controlSimulator = async (action) => {
     setSimulatorBusy(true); setSimulatorFeedback('');
-    try { const result = await api(`/matches/demo/simulate${action === 'stop' ? '/stop' : ''}`, { method: 'POST' }); setSimulatorStatus(result.status); setSimulatorFeedback(action === 'stop' ? 'Simulator stopped.' : 'Simulator running. Deliveries are saved and broadcast as they are processed.'); await loadMatch(true); }
-    catch (error) { setSimulatorFeedback(error.message); }
-    finally { setSimulatorBusy(false); }
+    try {
+      const endpoint = action === 'reset' ? '/matches/demo/reset' : `/matches/demo/simulate${action === 'stop' ? '/stop' : ''}`;
+      const result = await api(endpoint, { method: 'POST' });
+      setSimulatorStatus(result.status);
+      setSimulatorFeedback(result.reason || (result.status === 'running' ? 'Simulator running. Deliveries are saved and broadcast every 3 seconds.' : 'Simulator stopped.'));
+      if (action === 'reset') {
+        setBalls([]);
+        lastSeq.current = 0;
+        setPrediction(null);
+        setPredictionFeedback('');
+        setAnswer('');
+        setAskError('');
+      }
+      await loadMatch(true);
+    } catch (error) {
+      setSimulatorStatus('error');
+      setSimulatorFeedback(`Simulator error: ${error.message}`);
+    } finally {
+      setSimulatorBusy(false);
+    }
   };
 
   const chooseMatch = (id) => { setMatchId(id); setView('commentary'); };
@@ -590,7 +634,15 @@ function App() {
   return <div className="app-shell" id="top">{loading && <LoadingStage label="Preparing your match..." />}<Header user={user} onAccount={() => user ? signOut() : setAuthOpen(true)} /><main className="page-shell">
     <div className="masthead"><div><div className="masthead-eyebrow"><span /> REAL-TIME CRICKET, IN FULL</div><h1>Midnight <em>Arena</em></h1><p>Every delivery has a story. Stay for all of it.</p></div><MatchPicker matches={matches} value={matchId} onChange={chooseMatch} /></div>
     {match ? <ScoreHero match={match} liveState={liveState} balls={latestOverBalls} /> : !loading ? <section className="match-unavailable"><span className="unavailable-icon">!</span><div><b>Match data unavailable</b><p>{matchError || 'No match data is available. Check the service connection or seed the demo match.'}</p></div><button onClick={() => loadMatch()}>Retry</button></section> : null}
-    {user?.role === 'Admin' && matchId === 'demo' && <section className="admin-simulator" aria-label="Admin simulator controls"><div><b>DEMO SIMULATOR</b><span>Status: {simulatorStatus}</span></div><button disabled={simulatorBusy} onClick={() => controlSimulator('start')}>{simulatorBusy ? 'Working…' : 'Start simulator'}</button><button disabled={simulatorBusy} onClick={() => controlSimulator('stop')}>Stop simulator</button>{simulatorFeedback && <p role="status">{simulatorFeedback}</p>}</section>}
+    {user?.role === 'Admin' && matchId === 'demo' && <section className="admin-simulator" aria-label="Admin simulator controls">
+      <div className="sim-meta"><b>DEMO SIMULATOR</b><span className={`sim-status sim-status-${simulatorStatus}`}><i />{simulatorStatus === 'completed' ? 'Innings completed (10 wickets)' : simulatorStatus === 'running' ? 'Running' : simulatorStatus === 'error' ? 'Error' : simulatorStatus === 'stopped' ? 'Stopped' : 'Checking…'}</span></div>
+      <div className="sim-actions">
+        <button className="sim-btn sim-btn-start" disabled={simulatorBusy || simulatorStatus === 'running' || simulatorStatus === 'completed'} onClick={() => controlSimulator('start')}>{simulatorBusy && simulatorStatus !== 'running' ? 'Starting…' : 'Start simulator'}</button>
+        <button className="sim-btn sim-btn-stop" disabled={simulatorBusy || simulatorStatus !== 'running'} onClick={() => controlSimulator('stop')}>{simulatorBusy && simulatorStatus === 'running' ? 'Stopping…' : 'Stop simulator'}</button>
+        <button className="sim-btn sim-btn-reset" disabled={simulatorBusy} onClick={() => controlSimulator('reset')}>Reset match</button>
+      </div>
+      {simulatorFeedback && <p className="sim-feedback" role="status">{simulatorFeedback}</p>}
+    </section>}
     <SectionNav active={view} onChange={setView} />
     <div className="content-grid"><div className="main-column">{renderPanel()}</div><aside className="right-rail"><AskPanel question={question} setQuestion={setQuestion} answer={answer} busy={askBusy} error={askError} onAsk={submitQuestion} onQuickAsk={quickAsk} />
       <section className="rail-card account-card"><div className="rail-card-head"><span className="panel-index">YOUR MATCH ACCESS</span><span className="rail-badge" aria-hidden="true">◎</span></div>{user ? <><h3>In the stands.</h3><p>Signed in as <b>{user.name}</b> · <b>{user.role}</b></p><button className="rail-link" onClick={signOut}>Sign out <span>↗</span></button></> : <><h3>Bring your voice.</h3><p>Join the live chat and put your cricket instincts on the leaderboard.</p><button className="rail-link" onClick={() => setAuthOpen(true)}>Fan sign in <span>↗</span></button></>}</section>

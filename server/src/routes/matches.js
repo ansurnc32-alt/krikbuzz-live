@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import Match from '../models/Match.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
-import { startSimulator, stopSimulator, simulatorRunning } from '../services/simulator.js';
+import { startSimulator, stopSimulator, simulatorRunning, resetMatch } from '../services/simulator.js';
 import Prediction from '../models/Prediction.js';
 import User from '../models/User.js';
 import { validatePrediction, isOverLocked, leaderboardFor } from '../services/predictions.js';
@@ -12,7 +12,12 @@ import { getOrGenerateInningsSummary } from '../services/inningsSummary.js';
 
 const router = Router();
 const asyncRoute = (handler) => (request, response, next) => Promise.resolve(handler(request, response, next)).catch(next);
-router.get('/', asyncRoute(async (_request, response) => response.json({ matches: await Match.find().sort({ updatedAt: -1 }).lean() })));
+const simStatusFor = (match) => (simulatorRunning(match._id) ? 'running' : (match.status === 'completed' || (match.wickets ?? 0) >= 10) ? 'completed' : 'stopped');
+
+router.get('/', asyncRoute(async (_request, response) => {
+  const matches = await Match.find().sort({ updatedAt: -1 }).lean();
+  return response.json({ matches: matches.map((m) => ({ ...m, simulatorStatus: simStatusFor(m) })) });
+}));
 router.get('/:id/balls', asyncRoute(async (request, response) => {
   const since = request.query.since === undefined ? 0 : Number(request.query.since);
   if (!request.params.id || !Number.isSafeInteger(since) || since < 0) return response.status(400).json({ error: 'Invalid match ID or since sequence' });
@@ -23,12 +28,27 @@ router.get('/:id/balls', asyncRoute(async (request, response) => {
 }));
 router.post('/:id/simulate', authenticate, requireRole('Admin'), asyncRoute(async (request, response) => {
   const started = await startSimulator(request.params.id);
-  return response.status(started ? 202 : 200).json({ status: simulatorRunning(request.params.id) ? 'running' : 'stopped' });
+  if (started) return response.status(202).json({ status: 'running' });
+  if (simulatorRunning(request.params.id)) return response.json({ status: 'running' });
+  const match = await Match.findById(request.params.id).select('status wickets').lean();
+  const completed = match && (match.status === 'completed' || (match.wickets ?? 0) >= 10);
+  return response.json({
+    status: completed ? 'completed' : 'stopped',
+    reason: completed ? 'Innings already completed (10 wickets fallen).' : 'Simulator is stopped.',
+  });
 }));
 router.post('/:id/simulate/stop', authenticate, requireRole('Admin'), (request, response) => {
   const stopped = stopSimulator(request.params.id);
-  return response.json({ status: simulatorRunning(request.params.id) ? 'running' : 'stopped', stopped });
+  return response.json({
+    status: simulatorRunning(request.params.id) ? 'running' : 'stopped',
+    stopped,
+    reason: stopped ? 'Simulator stopped manually.' : 'Simulator was not running.',
+  });
 });
+router.post('/:id/reset', authenticate, requireRole('Admin'), asyncRoute(async (request, response) => {
+  await resetMatch(request.params.id);
+  return response.json({ status: 'stopped', reason: 'Match reset to 0/0 (scheduled). Ready to start simulator.' });
+}));
 router.post('/:id/predictions', authenticate, requireRole('Fan'), asyncRoute(async (request, response) => {
   const { innings, over, bucket } = request.body ?? {};
   if (!validatePrediction({ innings, over, bucket })) return response.status(400).json({ error: 'Invalid prediction' });

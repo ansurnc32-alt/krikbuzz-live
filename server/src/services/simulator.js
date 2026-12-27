@@ -1,4 +1,6 @@
 import Match from '../models/Match.js';
+import Ball from '../models/Ball.js';
+import Prediction from '../models/Prediction.js';
 import { processDelivery } from './delivery.js';
 
 const loops = new Map();
@@ -13,7 +15,7 @@ function randomDelivery(match) {
     innings: match.currentInnings ?? 1,
     batter: players[0][Math.floor(Math.random() * players[0].length)],
     bowler: players[1][Math.floor(Math.random() * players[1].length)],
-    runs: extraType === 'no-ball' ? runs : runs,
+    runs: extraType === 'wide' ? 0 : runs,
     extras: extraType ? 1 : 0,
     extraType,
     wicket,
@@ -25,32 +27,54 @@ function randomDelivery(match) {
 
 export async function startSimulator(matchId = 'demo') {
   if (loops.has(matchId)) return false;
-  let match = await Match.findById(matchId);
-  if (!match && matchId === 'demo') {
-    match = await Match.findOneAndUpdate({ _id: 'demo' }, { $setOnInsert: {
-      teams: [{ name: 'India', shortName: 'IND' }, { name: 'Australia', shortName: 'AUS' }], status: 'scheduled',
-    } }, { upsert: true, new: true, setDefaultsOnInsert: true });
-  }
-  if (!match) throw Object.assign(new Error('Match not found'), { status: 404 });
-  if (!match.innings.length) {
-    match.innings = [{ number: 1, battingTeam: match.teams[0].name, runs: 0, wickets: 0, legalBalls: 0 }];
-    match.currentInnings = 1;
-    await match.save();
-  }
-  const state = { stopped: false };
+  const state = { stopped: false, timer: null };
   loops.set(matchId, state);
-  const tick = async () => {
-    if (state.stopped) return;
-    try {
-      const current = await Match.findById(matchId);
-      if (current) await processDelivery(matchId, randomDelivery(current));
-    } catch (error) {
-      console.error(`Simulator delivery failed for ${matchId}: ${error.message}`);
+  try {
+    let match = await Match.findById(matchId);
+    if (!match && matchId === 'demo') {
+      match = await Match.findOneAndUpdate({ _id: 'demo' }, { $setOnInsert: {
+        teams: [{ name: 'Harbor Hawks', shortName: 'HH' }, { name: 'Valley Vipers', shortName: 'VV' }], status: 'scheduled',
+      } }, { upsert: true, new: true, setDefaultsOnInsert: true });
     }
-    if (!state.stopped) state.timer = setTimeout(tick, 3000);
-  };
-  void tick();
-  return true;
+    if (!match) throw Object.assign(new Error('Match not found'), { status: 404 });
+    if (match.status === 'completed' || (match.wickets ?? 0) >= 10) {
+      stopSimulator(matchId);
+      return false;
+    }
+    if (!match.innings.length) {
+      match.innings = [{ number: 1, battingTeam: match.teams[0].name, runs: 0, wickets: 0, legalBalls: 0 }];
+      match.currentInnings = 1;
+      await match.save();
+    }
+    if (state.stopped) return false;
+    const tick = async () => {
+      if (state.stopped) return;
+      try {
+        const current = await Match.findById(matchId);
+        if (!current || current.status === 'completed' || (current.wickets ?? 0) >= 10) {
+          stopSimulator(matchId);
+          return;
+        }
+        const saved = await processDelivery(matchId, randomDelivery(current));
+        if (saved?.wicket && (current.wickets ?? 0) + 1 >= 10) {
+          stopSimulator(matchId);
+          return;
+        }
+      } catch (error) {
+        if (error?.status === 409) {
+          stopSimulator(matchId);
+          return;
+        }
+        console.error(`Simulator delivery failed for ${matchId}: ${error.message}`);
+      }
+      if (!state.stopped) state.timer = setTimeout(tick, 3000);
+    };
+    void tick();
+    return true;
+  } catch (error) {
+    stopSimulator(matchId);
+    throw error;
+  }
 }
 
 export function simulatorRunning(matchId) { return loops.has(matchId); }
@@ -61,5 +85,36 @@ export function stopSimulator(matchId = 'demo') {
   state.stopped = true;
   clearTimeout(state.timer);
   loops.delete(matchId);
+  return true;
+}
+
+export async function resetMatch(matchId = 'demo') {
+  stopSimulator(matchId);
+  const match = await Match.findById(matchId);
+  if (!match) throw Object.assign(new Error('Match not found'), { status: 404 });
+  await Promise.all([
+    Ball.deleteMany({ match: matchId }),
+    Prediction.deleteMany({ match: matchId }),
+  ]);
+  const batter = match.teams?.[0]?.playingXI?.[0]?.name || '';
+  const bowler = match.teams?.[1]?.playingXI?.[0]?.name || '';
+  await Match.updateOne(
+    { _id: matchId },
+    {
+      $set: {
+        status: 'scheduled',
+        score: 0,
+        wickets: 0,
+        legalBalls: 0,
+        runRate: 0,
+        lastBallSeq: 0,
+        innings: [],
+        currentInnings: 1,
+        currentBatter: batter,
+        currentBowler: bowler,
+      },
+      $unset: { inningsSummary: 1 },
+    },
+  );
   return true;
 }
